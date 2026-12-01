@@ -38,6 +38,9 @@ Save any song as a 4K video, 16:9 or 9:16, or as a lossless WAV. Every frame is 
 is computed, so nothing is dropped. The sound uses the full studio piano. Works in Chrome, Edge or Safari
 on a computer.
 
+For the studio piano offline too, download **2a3b-studio.html** (about 60 MB) from
+[Releases](https://github.com/kii-rin/2a3b/releases) and open it.
+
 ## Build
 
 ```
@@ -45,6 +48,7 @@ python3 src/build.py
 ```
 
 The build packs `src/template.html`, `fonts/`, `piano/`, `songs/` and `vendor/` into `index.html`.
+`python3 src/build.py studio` makes `2a3b-studio.html`, with the lossless piano inside.
 The piano recordings were retuned to their exact frequencies with `tools/tune_piano.py`:
 `piano/` is a light copy for playing, and `piano-hq/` is lossless (48 kHz, 24-bit) for export.
 

@@ -2397,7 +2397,9 @@ const VIDEO_CODECS=[{codec:'avc1.640034',mux:'avc'},{codec:'hvc1.1.6.L156.B0',mu
 const AUDIO_CODECS=[{codec:'mp4a.40.2',mux:'aac'},{codec:'opus',mux:'opus'}];
 let studio=null, cancelled=false;
 
-async function studioPiano(){                // lossless files, fetched once; null when offline
+const STUDIO_PIANO=null;         // the studio piano inside this file (2a3b-studio.html only), else null
+async function studioPiano(){                // lossless files: from this file, or fetched once; null when offline
+  if(STUDIO_PIANO) return Object.entries(STUDIO_PIANO).map(([name,b64])=>[name,fromBase64(b64)]);
   if(!studio) studio=Promise.all(Object.keys(PIANO).map(async name=>{
     const r=await fetch(`piano-hq/${name}.flac`); if(!r.ok) throw Error(name); return [name,await r.arrayBuffer()];
   })).catch(()=>null);
