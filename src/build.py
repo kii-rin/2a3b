@@ -12,7 +12,10 @@ page = page.replace('{{STIX_REGULAR}}', b64(root / 'fonts/stix-two-text-latin-40
 page = page.replace('{{STIX_ITALIC}}', b64(root / 'fonts/stix-two-text-latin-400-italic.woff2'))
 page = page.replace('{{NOTO_REGULAR}}', b64(root / 'fonts/noto-sans-latin-400-normal.woff2'))
 page = page.replace('{{PIANO}}', folder('piano', '*.mp3'))
-page = page.replace('{{STUDIO_PIANO}}', folder('piano-hq', '*.flac') if studio else 'null')
+# the studio piano as plain data at the end of the page, one block per note: read only when exporting
+studio_blocks = ''.join(f'<script type="application/octet-stream" data-studio="{f.stem}">{b64(f)}</script>\n'
+                        for f in sorted((root / 'piano-hq').glob('*.flac'))) if studio else ''
+page = page.replace('{{STUDIO_PIANO}}', studio_blocks)
 page = page.replace('{{MIDI_SONGS}}', folder('songs', '*.mid'))
 page = page.replace('{{MP4_MUXER}}', (root / 'vendor/mp4-muxer.js').read_text())
 assert '{{' not in page

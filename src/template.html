@@ -493,9 +493,9 @@ const VIDEO_CODECS=[{codec:'avc1.640034',mux:'avc'},{codec:'hvc1.1.6.L156.B0',mu
 const AUDIO_CODECS=[{codec:'mp4a.40.2',mux:'aac'},{codec:'opus',mux:'opus'}];
 let studio=null, cancelled=false;
 
-const STUDIO_PIANO={{STUDIO_PIANO}};         // the studio piano inside this file (2a3b-studio.html only), else null
-async function studioPiano(){                // lossless files: from this file, or fetched once; null when offline
-  if(STUDIO_PIANO) return Object.entries(STUDIO_PIANO).map(([name,b64])=>[name,fromBase64(b64)]);
+async function studioPiano(){                // lossless files: from this page (2a3b-studio.html), or fetched once; null when offline
+  const inside=[...document.querySelectorAll('script[data-studio]')];
+  if(inside.length) return inside.map(el=>[el.dataset.studio,fromBase64(el.textContent)]);
   if(!studio) studio=Promise.all(Object.keys(PIANO).map(async name=>{
     const r=await fetch(`piano-hq/${name}.flac`); if(!r.ok) throw Error(name); return [name,await r.arrayBuffer()];
   })).catch(()=>null);
@@ -666,5 +666,5 @@ listSongs(); choose(0);
 document.fonts?.ready.then(draw);   // redraw once the graph font is ready
 }
 </script>
-</body>
+{{STUDIO_PIANO}}</body>
 </html>
