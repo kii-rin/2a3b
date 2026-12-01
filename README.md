@@ -5,7 +5,7 @@ tuned so every frequency is a power of 2 times a power of 3.
 
 ![f(t) = Stones](docs/screenshot.png)
 
-**Try it:** download `index.html` and open it in a browser. It's one file and works offline.
+**[▶ Live demo](https://kii-rin.github.io/2a3b/)**, or download `index.html` and open it in a browser. It's one file and works offline.
 Load your own `.mid` file with **+ Load MIDI file**.
 
 ## The tuning
@@ -18,7 +18,7 @@ The other notes come from pure fifths (× 3/2), as Pythagoras tuned them. A land
 ## The graph
 
 - **Height:** frequency on a log scale, so each octave is the same height.
-- **Colour:** the range of hearing mapped onto the range of light. Low notes are red, high notes are violet.
+- **Color:** the range of hearing mapped onto the range of light. Low notes are red, high notes are violet.
 - **Short pause:** dotted line with a hollow dot.
 - **Long pause:** the line fades out.
 

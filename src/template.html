@@ -334,7 +334,7 @@ function whilePaused(change){ const was=playing; pause(); change(); if(was) play
 function frame(){ if(!playing) return; draw(); requestAnimationFrame(frame); }
 
 // ============================================================================================
-// Colour: hearing mapped onto sight. 20 Hz (lowest we hear) = deep red light (750 nm), 20,000 Hz (highest)
+// Color: hearing mapped onto sight. 20 Hz (lowest we hear) = deep red light (750 nm), 20,000 Hz (highest)
 // = violet (380 nm), in proportion by octaves. Most music lands red → orange → yellow → green.
 // ============================================================================================
 function lightRGB(nm){                                  // a wavelength -> [r,g,b] in 0..1
@@ -344,14 +344,14 @@ function lightRGB(nm){                                  // a wavelength -> [r,g,
   const edge=nm<420?.3+.7*(nm-380)/40:nm>700?.3+.7*(780-nm)/80:1;   // dimmer at the ends of the spectrum
   return [r,g,b].map(c=>Math.pow(c*edge,.8));
 }
-const colours=new Map();
-function noteColour(m){
-  if(!colours.has(m)){
+const colors=new Map();
+function noteColor(m){
+  if(!colors.has(m)){
     const u=Math.max(0,Math.min(1,Math.log2(noteHz(m)/20)/Math.log2(1000))), soften=.35;
     const rgb=lightRGB(750/Math.pow(750/380,u)).map(v=>Math.round(255*(v*(1-soften)+soften)));
-    colours.set(m,`rgb(${rgb.join(',')})`);
+    colors.set(m,`rgb(${rgb.join(',')})`);
   }
-  return colours.get(m);
+  return colors.get(m);
 }
 
 // ============================================================================================
@@ -365,9 +365,9 @@ new ResizeObserver(()=>{ const r=canvas.getBoundingClientRect(), dpr=devicePixel
 
 function line(x0,y0,x1,y1){ cx.beginPath(); cx.moveTo(x0,y0); cx.lineTo(x1,y1); cx.stroke(); }
 // a faint dashed line at height y that fades out from x0 toward x1 (x1 < x0 makes it a fade-in)
-function fadingDashes(x0,x1,y,colour){
+function fadingDashes(x0,x1,y,color){
   if(x1===x0) return;
-  const fade=cx.createLinearGradient(x0,0,x1,0); fade.addColorStop(0,colour); fade.addColorStop(1,'rgba(0,0,0,0)');
+  const fade=cx.createLinearGradient(x0,0,x1,0); fade.addColorStop(0,color); fade.addColorStop(1,'rgba(0,0,0,0)');
   cx.save(); cx.setLineDash(GRAPH.dash); cx.globalAlpha=GRAPH.faint; cx.strokeStyle=fade; line(x0,y,x1,y); cx.restore();
 }
 function drawAxes(g){
@@ -386,45 +386,45 @@ function drawAxes(g){
   }
 }
 // One part, up to time t:
-//  · a note: a flat line in its colour; a step between notes blends the two colours; a tick if it's played again
+//  · a note: a flat line in its color; a step between notes blends the two colors; a tick if it's played again
 //  · a short pause: a faint dashed line at the last note's height (plain if too narrow for dashes)
 //  · a long pause, or after the part's last note: the line fades out
 //  · entering (first note, or after a long pause): the line fades in just before the note
 function drawPart(segs,g,t){
-  const until=Math.min(g.v1,t); let prevY=null, prevColour=null, xEnd=-Infinity;
+  const until=Math.min(g.v1,t); let prevY=null, prevColor=null, xEnd=-Infinity;
   cx.lineWidth=GRAPH.line; cx.lineCap='round'; cx.lineJoin='round';
   for(const n of segs){
     if(n.t+n.d<g.v0) continue;
-    if(n.enters&&n.t-TIMING.fadeIn<=until) fadingDashes(g.X(n.t),g.X(n.t-TIMING.fadeIn),g.Y(n.level),noteColour(n.level));
+    if(n.enters&&n.t-TIMING.fadeIn<=until) fadingDashes(g.X(n.t),g.X(n.t-TIMING.fadeIn),g.Y(n.level),noteColor(n.level));
     if(n.t>until) break;
-    const y=g.Y(n.level), colour=noteColour(n.level);
+    const y=g.Y(n.level), color=noteColor(n.level);
     let x0=Math.max(g.X(n.t),xEnd), x1=g.X(n.t+n.d);
     if(n.m===R){
       const long=n.d>TIMING.longPause;
-      if(long) fadingDashes(x0,g.X(n.t+TIMING.fadeOut),y,colour);
-      else { cx.save(); cx.setLineDash(x1-x0<GRAPH.minDashed?[]:GRAPH.dash); cx.globalAlpha=GRAPH.faint; cx.strokeStyle=colour; line(x0,y,x1,y); cx.restore(); }
-      prevY=long?null:y; prevColour=colour; continue;
+      if(long) fadingDashes(x0,g.X(n.t+TIMING.fadeOut),y,color);
+      else { cx.save(); cx.setLineDash(x1-x0<GRAPH.minDashed?[]:GRAPH.dash); cx.globalAlpha=GRAPH.faint; cx.strokeStyle=color; line(x0,y,x1,y); cx.restore(); }
+      prevY=long?null:y; prevColor=color; continue;
     }
     x1=Math.max(x1,x0+GRAPH.minNote);                   // very short notes stay visible
     if(prevY!==null&&Math.abs(prevY-y)>.5){
-      const blend=cx.createLinearGradient(0,prevY,0,y); blend.addColorStop(0,prevColour); blend.addColorStop(1,colour);
+      const blend=cx.createLinearGradient(0,prevY,0,y); blend.addColorStop(0,prevColor); blend.addColorStop(1,color);
       cx.strokeStyle=blend; line(x0,prevY,x0,y);
     }
-    cx.strokeStyle=colour; line(x0,y,x1,y);
+    cx.strokeStyle=color; line(x0,y,x1,y);
     if(n.again){ cx.save(); cx.lineWidth=GRAPH.tick; line(x0,y-5,x0,y+5); cx.restore(); }
-    prevY=y; prevColour=colour; xEnd=x1;
+    prevY=y; prevColor=color; xEnd=x1;
   }
   const last=segs.at(-1);
-  if(last&&t>last.t+last.d) fadingDashes(Math.max(g.X(last.t+last.d),xEnd),g.X(last.t+last.d+TIMING.fadeOut),g.Y(last.level),noteColour(last.level));
+  if(last&&t>last.t+last.d) fadingDashes(Math.max(g.X(last.t+last.d),xEnd),g.X(last.t+last.d+TIMING.fadeOut),g.Y(last.level),noteColor(last.level));
 }
 // a dot on each part at the playhead: solid on a note, hollow while it waits out a pause
 function drawDots(s,g,t,x){
   for(const part of s.lines){
     const n=part.find(n=>t>=n.t&&t<n.t+n.d); if(!n||(n.m===R&&n.d>TIMING.longPause)) continue;
-    const colour=noteColour(n.level), waiting=n.m===R&&g.X(n.t+n.d)-g.X(n.t)>=GRAPH.minDashed;
+    const color=noteColor(n.level), waiting=n.m===R&&g.X(n.t+n.d)-g.X(n.t)>=GRAPH.minDashed;
     cx.beginPath(); cx.arc(x,g.Y(n.level),GRAPH.dot,0,7);
-    if(waiting){ cx.lineWidth=2; cx.strokeStyle=colour; cx.globalAlpha=.6; cx.stroke(); cx.globalAlpha=1; }
-    else { cx.fillStyle=colour; cx.fill(); }
+    if(waiting){ cx.lineWidth=2; cx.strokeStyle=color; cx.globalAlpha=.6; cx.stroke(); cx.globalAlpha=1; }
+    else { cx.fillStyle=color; cx.fill(); }
   }
 }
 function draw(){
