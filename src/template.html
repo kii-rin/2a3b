@@ -6,7 +6,7 @@
 <title>2ᵃ·3ᵇ</title>
 <style>
 /* Music drawn as math: each part of a song is a step function f(t) whose height is the note's frequency.
-   The sound is computed too (no recordings), and the fonts are inside this file, so it works offline. */
+   The piano, the songs and the fonts are inside this file, so it works offline. */
 
 /* Fonts: STIX Two Text (math) and Noto Sans (controls), both SIL Open Font License 1.1 */
 @font-face{font-family:"STIX Two Text";font-style:normal;font-weight:400;src:url(data:font/woff2;base64,{{STIX_REGULAR}}) format("woff2")}
@@ -44,11 +44,13 @@ button:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-
 .status:empty{display:none}
 
 h2{margin:18px 0 10px;text-align:center;font-size:var(--size);font-weight:400;color:var(--muted)}
-.songs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .chip{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:22px;background:var(--panel);color:var(--muted);border:1px solid var(--edge)}
 .chip[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
 .chip.upload{cursor:pointer;border-style:dashed}
 .chip.upload input{position:absolute;width:1px;height:1px;opacity:0}
+.chip:disabled{opacity:.4;cursor:default}
+.status .chip{min-height:32px;padding:2px 12px;margin-left:8px}
 </style>
 </head>
 <body>
@@ -63,9 +65,19 @@ h2{margin:18px 0 10px;text-align:center;font-size:var(--size);font-weight:400;co
   </div>
   <p class="status" id="status" role="status"></p>
   <h2>Songs</h2>
-  <div class="songs" id="songs"></div>
+  <div class="chips" id="songs"></div>
+  <h2>Export</h2>
+  <div class="chips" id="export">
+    <button class="chip" data-shape="16x9">4K video · 16:9</button>
+    <button class="chip" data-shape="9x16">4K video · 9:16</button>
+    <button class="chip" data-shape="wav">Audio · WAV</button>
+  </div>
+  <p class="status" id="exportStatus" role="status"></p>
 </main>
 
+<script>/* mp4-muxer 5.2.2 (MIT, Vanilagy): packs the encoded video and sound into an .mp4 */
+{{MP4_MUXER}}
+</script>
 <script>
 {
 // ============================================================================================
@@ -253,7 +265,14 @@ function songFromMidi(name,notes){
   }
   const isCopy=(A,B)=>{ if(Math.abs(A.length-B.length)>A.length*.05) return false; let same=0;
     for(let i=0;i<Math.min(A.length,B.length);i++) if(A[i].m===B[i].m&&Math.abs(A[i].t-B[i].t)<.2) same++; return same>=A.length*.9; };
+  // a part that repeats another (a doubled instrument, or an echo a few ms behind) is drawn and played once
   parts=parts.filter((p,j)=>!parts.slice(0,j).some(q=>isCopy(q.ns,p.ns))).sort((a,b)=>b.avg-a.avg);
+  // and a piano has one key per note: the same note struck by two parts at once sounds once, louder and longer
+  const heard=[];
+  for(const n of parts.flatMap(p=>p.ns).sort((a,b)=>a.t-b.t)){
+    const same=heard.findLast(h=>n.t-h.t<TIMING.chord&&h.m===n.m);
+    if(same){ same.d=Math.max(same.d,n.t+n.d-same.t); same.v=Math.max(same.v,n.v); } else heard.push({...n});
+  }
   const sounding=line=>line.reduce((sum,n)=>sum+(n.m!==R?n.d:0),0);
   const clash=(A,B)=>{ let i=0,j=0,c=0;                                     // seconds two lines sound different notes
     while(i<A.length&&j<B.length){ const a=A[i], b=B[j], lo=Math.max(a.t,b.t), hi=Math.min(a.t+a.d,b.t+b.d);
@@ -269,44 +288,43 @@ function songFromMidi(name,notes){
   if(groups.length===1){                                                    // one track (e.g. a piano piece): upper notes, lower notes
     const ns=groups[0].ns; lines=[ns.filter(n=>n.m>=60),ns.filter(n=>n.m<60)].filter(x=>x.length).map((x,i)=>newestNoteLine(x,i?Math.min:Math.max));
   }
-  return finishSong({name,lines,notes:notes.slice()});
+  return finishSong({name,lines,notes:heard});
 }
 
 // ============================================================================================
-// Sound: real piano recordings of every C, D♯, F♯ and A, retuned ahead of time (tools/tune_piano.py)
-// so each one sounds exactly at noteHz(). Any other note plays the nearest recording, sped up or
-// slowed down by the Pythagorean ratio between the two notes, so every note is exact too.
+// Sound: real piano recordings of every C, D♯, F♯ and A (Salamander Grand Piano), retuned ahead of
+// time (tools/tune_piano.py) so each one sounds exactly at noteHz(). Any other note plays the nearest
+// recording, sped up or slowed down by the Pythagorean ratio between the two notes, so it's exact too.
 // ============================================================================================
 const PIANO={{PIANO}};                       // note name → recording (base64 mp3)
 const RELEASE=.35;                           // seconds a let-go key takes to fall silent
+const fromBase64=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer;
+const noteOf=name=>{ const sharp=name[1]==='s'?1:0; return (+name.slice(1+sharp)+1)*12+{C:0,D:2,F:5,A:9}[name[0]]+sharp; };   // 'Fs3' → 54
+const decodePiano=(ctx,files)=>Promise.all(files.map(async([name,data])=>({m:noteOf(name),buffer:await ctx.decodeAudioData(data)})));
+function outputTo(ctx){                      // a gentle limiter in front of the speakers (or the export)
+  const level=ctx.createGain(); level.gain.value=.9;
+  level.connect(ctx.createDynamicsCompressor()).connect(ctx.destination); return level;
+}
 let audio=null, out=null, piano=null; const ringing=new Set();
 function startAudio(){
-  if(!audio){
-    audio=new (window.AudioContext||window.webkitAudioContext)();
-    out=audio.createGain(); out.gain.value=.9; out.connect(audio.createDynamicsCompressor()).connect(audio.destination);
-  }
+  if(!audio){ audio=new (window.AudioContext||window.webkitAudioContext)(); out=outputTo(audio); }
   if(audio.state!=='running') audio.resume();
 }
-async function loadPiano(){                  // 'Fs3' → note 54, decoded once
-  const noteOf=name=>{ const sharp=name[1]==='s'?1:0; return (+name.slice(1+sharp)+1)*12+{C:0,D:2,F:5,A:9}[name[0]]+sharp; };
-  const decode=b64=>new Promise((ok,fail)=>audio.decodeAudioData(fromBase64(b64),ok,fail));
-  piano=await Promise.all(Object.entries(PIANO).map(async([name,b64])=>({m:noteOf(name),buffer:await decode(b64)})));
-}
-function playNote(m,at,length,loudness){
-  const near=piano.reduce((a,b)=>Math.abs(b.m-m)<Math.abs(a.m-m)?b:a), end=at+length;
-  const src=audio.createBufferSource(), gain=audio.createGain();
+async function loadPiano(){ piano=await decodePiano(audio,Object.entries(PIANO).map(([name,b64])=>[name,fromBase64(b64)])); }
+function playNote(m,at,length,loudness,ctx=audio,dest=out,bank=piano){
+  const near=bank.reduce((a,b)=>Math.abs(b.m-m)<Math.abs(a.m-m)?b:a), end=at+length;
+  const src=ctx.createBufferSource(), gain=ctx.createGain();
   src.buffer=near.buffer; src.playbackRate.value=noteHz(m)/noteHz(near.m);   // a Pythagorean ratio
   gain.gain.setValueAtTime(0,at); gain.gain.linearRampToValueAtTime(loudness,at+.003);
   gain.gain.setValueAtTime(loudness,end); gain.gain.linearRampToValueAtTime(.0001,end+RELEASE);
-  src.connect(gain).connect(out); src.start(at); src.stop(end+RELEASE+.05);
-  ringing.add(src); src.onended=()=>ringing.delete(src);
+  src.connect(gain).connect(dest); src.start(at); src.stop(end+RELEASE+.05);
+  if(ctx===audio){ ringing.add(src); src.onended=()=>ringing.delete(src); }
 }
 
 // ============================================================================================
 // Playback
 // ============================================================================================
 const MIDI_SONGS={{MIDI_SONGS}};           // song name → MIDI file (base64), from the songs/ folder
-const fromBase64=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer;
 const songs=[...Object.entries(MIDI_SONGS).map(([name,b64])=>songFromMidi(name,readMidi(fromBase64(b64)))),
              ...SONGS.map(songFromBeats)];
 let current=0, playing=false, offset=0, startedAt=0, nextNote=0, timer=null;
@@ -358,10 +376,11 @@ function noteColor(m){
 // Drawing
 // ============================================================================================
 const $=id=>document.getElementById(id);
-const canvas=$('graph'), cx=canvas.getContext('2d');
+const canvas=$('graph'), page=canvas.getContext('2d');
+let cx=page;                                 // the canvas being drawn on: the page's, or a video frame's
 let W=0, H=0;
 new ResizeObserver(()=>{ const r=canvas.getBoundingClientRect(), dpr=devicePixelRatio||1; W=r.width; H=r.height;
-  canvas.width=W*dpr; canvas.height=H*dpr; cx.setTransform(dpr,0,0,dpr,0,0); draw(); }).observe(canvas);
+  canvas.width=W*dpr; canvas.height=H*dpr; page.setTransform(dpr,0,0,dpr,0,0); draw(); }).observe(canvas);
 
 function line(x0,y0,x1,y1){ cx.beginPath(); cx.moveTo(x0,y0); cx.lineTo(x1,y1); cx.stroke(); }
 // a faint dashed line at height y that fades out from x0 toward x1 (x1 < x0 makes it a fade-in)
@@ -427,13 +446,11 @@ function drawDots(s,g,t,x){
     else { cx.fillStyle=color; cx.fill(); }
   }
 }
-function draw(){
-  if(!W) return;
-  cx.clearRect(0,0,W,H);
-  const s=song(), t=now();
+// the graph of song s at time t, in a W × H area of the current canvas, showing `view` seconds at a time
+function drawGraph(s,t,W,H,view){
   // where things go: x is time (scrolling for long songs), y is frequency on the fixed axis
   const left=Math.max(52,W*.08), base=H-40, top=46, bottom=base-14, right=W-58, start=left+4;
-  const view=W<520?GRAPH.windowNarrow:GRAPH.window, span=s.len<=view*1.15?s.len:view;
+  const span=s.len<=view*1.15?s.len:view;
   const v0=span===s.len?0:Math.max(0,Math.min(t-span*GRAPH.playhead,s.len-span));
   const lo=position(GRAPH.fLo), hi=position(GRAPH.fHi);
   const height=p=>bottom-Math.max(-.02,Math.min(1.02,(p-lo)/(hi-lo)))*(bottom-top);
@@ -450,8 +467,145 @@ function draw(){
     drawDots(s,g,t,x);
   }
   drawAxes(g);
+}
+function draw(){
+  if(!W) return;
+  const s=song(), t=now();
+  cx=page; cx.clearRect(0,0,W,H); drawGraph(s,t,W,H,W<520?GRAPH.windowNarrow:GRAPH.window);
   $('timeNow').textContent=clock(t);
   if(document.activeElement!==$('seek')) $('seek').value=Math.round(t/s.len*1000);
+}
+
+// ============================================================================================
+// Export: the current song as a 4K video (16:9 or 9:16) or a lossless WAV. Nothing is recorded live:
+// every frame is drawn and every sample computed, so nothing is dropped or rounded. The sound uses
+// the studio piano (lossless, retuned the same way) from piano-hq/, or the built-in one when offline.
+// ============================================================================================
+const EXPORT={
+  fps:60, videoBitrate:40e6, audioBitrate:320e3, sampleRate:48000,
+  tail:2,                                    // seconds after the last note, for the fade-out
+  // a frame is w × h page pixels, scaled up to 4K; the graph is gw × gh, with the caption below
+  shapes:{'16x9':{w:960,h:540,gw:800,gh:370,view:GRAPH.window},
+          '9x16':{w:540,h:960,gw:500,gh:560,view:GRAPH.windowNarrow}},
+  scale:4,
+};
+const VIDEO_CODECS=[{codec:'avc1.640034',mux:'avc'},{codec:'hvc1.1.6.L156.B0',mux:'hevc'},{codec:'vp09.00.51.08',mux:'vp9'},{codec:'av01.0.16M.08',mux:'av1'}];
+const AUDIO_CODECS=[{codec:'mp4a.40.2',mux:'aac'},{codec:'opus',mux:'opus'}];
+let studio=null, cancelled=false;
+
+async function studioPiano(){                // lossless files, fetched once; null when offline
+  if(!studio) studio=Promise.all(Object.keys(PIANO).map(async name=>{
+    const r=await fetch(`piano-hq/${name}.flac`); if(!r.ok) throw Error(name); return [name,await r.arrayBuffer()];
+  })).catch(()=>null);
+  return studio;
+}
+async function renderSound(s,seconds){       // the whole song, sample by sample → AudioBuffer
+  const ctx=new OfflineAudioContext(2,Math.ceil(seconds*EXPORT.sampleRate),EXPORT.sampleRate);
+  const files=await studioPiano();
+  const bank=await decodePiano(ctx,files?files.map(([n,d])=>[n,d.slice(0)]):Object.entries(PIANO).map(([n,b64])=>[n,fromBase64(b64)]));
+  const dest=outputTo(ctx);
+  for(const n of s.notes) playNote(n.m,n.t,n.d,n.v,ctx,dest,bank);
+  return {buffer:await ctx.startRendering(), studio:!!files};
+}
+function wav(buffer){                        // 24-bit PCM
+  const ch=buffer.numberOfChannels, n=buffer.length, bytes=n*ch*3, view=new DataView(new ArrayBuffer(44+bytes));
+  const text=(o,str)=>[...str].forEach((c,i)=>view.setUint8(o+i,c.charCodeAt(0)));
+  text(0,'RIFF'); view.setUint32(4,36+bytes,true); text(8,'WAVEfmt '); view.setUint32(16,16,true);
+  view.setUint16(20,1,true); view.setUint16(22,ch,true); view.setUint32(24,buffer.sampleRate,true);
+  view.setUint32(28,buffer.sampleRate*ch*3,true); view.setUint16(32,ch*3,true); view.setUint16(34,24,true);
+  text(36,'data'); view.setUint32(40,bytes,true);
+  const data=[...Array(ch)].map((_,c)=>buffer.getChannelData(c));
+  for(let i=0,o=44;i<n;i++) for(let c=0;c<ch;c++,o+=3){
+    const v=Math.round(Math.max(-1,Math.min(1,data[c][i]))*8388607);
+    view.setUint8(o,v&255); view.setUint8(o+1,(v>>8)&255); view.setUint8(o+2,(v>>16)&255);
+  }
+  return new Blob([view],{type:'audio/wav'});
+}
+function save(blob,name){
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+// one video frame: the graph with "f(t) = title" below it, centered on the page background
+function paintFrame(frame,layer,shape,s,t){
+  const k=EXPORT.scale, {w,h,gw,gh,view}=shape, ctx=frame.getContext('2d'), g=layer.getContext('2d');
+  const x0=(w-gw)/2, y0=(h-gh-32)/2;
+  g.setTransform(k,0,0,k,0,0); g.clearRect(0,0,gw,gh);
+  cx=g; drawGraph(s,t,gw,gh,view); cx=page;  // its own layer: the graph fades old notes by erasing
+  ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle=css('--bg'); ctx.fillRect(0,0,frame.width,frame.height);
+  ctx.drawImage(layer,x0*k,y0*k);
+  ctx.setTransform(k,0,0,k,0,0); ctx.textBaseline='middle';
+  // caption, with f and t in italics
+  const size=css('--math-size'), parts=[['f','italic '],['(',''],['t','italic '],[') = '+s.name,'']];
+  const width=parts.reduce((sum,[str,style])=>(ctx.font=`${style}${size} ${css('--math')}`,sum+ctx.measureText(str).width),0);
+  let x=w/2-width/2; const yc=y0+gh+6+13;
+  ctx.fillStyle=GRAPH.text; ctx.textAlign='left';
+  for(const [str,style] of parts){ ctx.font=`${style}${size} ${css('--math')}`; ctx.fillText(str,x,yc); x+=ctx.measureText(str).width; }
+}
+async function supported(list,kind,config){
+  for(const c of list) if((await kind.isConfigSupported({...config,codec:c.codec}).catch(()=>({}))).supported) return c;
+  return null;
+}
+async function exportVideo(key){
+  if(!window.VideoEncoder||!window.AudioEncoder) throw Error('Video export needs Chrome, Edge or Safari on a computer.');
+  const shape=EXPORT.shapes[key], s=song(), k=EXPORT.scale, fps=EXPORT.fps, seconds=s.len+EXPORT.tail;
+  const frame=Object.assign(document.createElement('canvas'),{width:shape.w*k,height:shape.h*k});
+  const layer=Object.assign(document.createElement('canvas'),{width:shape.gw*k,height:shape.gh*k});
+  const vConfig={width:frame.width,height:frame.height,bitrate:EXPORT.videoBitrate,framerate:fps};
+  const aConfig={sampleRate:EXPORT.sampleRate,numberOfChannels:2,bitrate:EXPORT.audioBitrate};
+  const vCodec=await supported(VIDEO_CODECS,VideoEncoder,vConfig), aCodec=await supported(AUDIO_CODECS,AudioEncoder,aConfig);
+  if(!vCodec||!aCodec) throw Error('This browser can’t encode 4K video. Try Chrome or Edge on a computer.');
+
+  exportProgress('Rendering the sound…');
+  const sound=await renderSound(s,seconds);
+  const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',
+    video:{codec:vCodec.mux,width:frame.width,height:frame.height,frameRate:fps},
+    audio:{codec:aCodec.mux,numberOfChannels:2,sampleRate:EXPORT.sampleRate}});
+  let failure=null; const fail=e=>failure=e;
+  const vEnc=new VideoEncoder({output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta),error:fail});
+  const aEnc=new AudioEncoder({output:(chunk,meta)=>muxer.addAudioChunk(chunk,meta),error:fail});
+  vEnc.configure({...vConfig,codec:vCodec.codec}); aEnc.configure({...aConfig,codec:aCodec.codec});
+
+  const pcm=[0,1].map(c=>sound.buffer.getChannelData(c)), block=EXPORT.sampleRate;   // 1 s at a time
+  for(let i=0;i<pcm[0].length;i+=block){
+    const n=Math.min(block,pcm[0].length-i), data=new Float32Array(2*n);
+    data.set(pcm[0].subarray(i,i+n)); data.set(pcm[1].subarray(i,i+n),n);
+    const chunk=new AudioData({format:'f32-planar',sampleRate:EXPORT.sampleRate,numberOfFrames:n,numberOfChannels:2,timestamp:Math.round(i/EXPORT.sampleRate*1e6),data});
+    aEnc.encode(chunk); chunk.close();
+  }
+  const frames=Math.ceil(seconds*fps);
+  for(let i=0;i<frames;i++){
+    if(cancelled||failure) break;
+    paintFrame(frame,layer,shape,s,i/fps);
+    const vf=new VideoFrame(frame,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});
+    vEnc.encode(vf,{keyFrame:i%(2*fps)===0}); vf.close();
+    while(vEnc.encodeQueueSize>4) await new Promise(r=>vEnc.addEventListener('dequeue',r,{once:true}));
+    if(i%fps===0) exportProgress(`Rendering ${key.replace('x',':')} video… ${Math.floor(i/frames*100)}%`,true);
+  }
+  if(cancelled){ vEnc.close(); aEnc.close(); return; }
+  await vEnc.flush(); await aEnc.flush(); if(failure) throw failure;
+  muxer.finalize();
+  save(new Blob([muxer.target.buffer],{type:'video/mp4'}),`${s.name} - 2a3b ${key} 4K.mp4`);
+  return sound.studio;
+}
+async function exportWav(){
+  const s=song(); exportProgress('Rendering the sound…');
+  const sound=await renderSound(s,s.len+EXPORT.tail);
+  save(wav(sound.buffer),`${s.name} - 2a3b.wav`);
+  return sound.studio;
+}
+function exportProgress(msg,canCancel){
+  $('exportStatus').textContent=msg;
+  if(canCancel){ const b=Object.assign(document.createElement('button'),{className:'chip',textContent:'Cancel'}); b.onclick=()=>cancelled=true; $('exportStatus').append(b); }
+}
+async function startExport(key){
+  pause(); draw(); cancelled=false;
+  const chips=$('export').querySelectorAll('button'); chips.forEach(b=>b.disabled=true);
+  try{
+    await document.fonts?.ready;
+    const studioUsed=key==='wav'?await exportWav():await exportVideo(key);
+    exportProgress(cancelled?'Cancelled.':studioUsed?'Done.':'Done, with the built-in piano (the studio piano needs the online version).');
+  }catch(err){ exportProgress(err.message||'Export failed.'); }
+  chips.forEach(b=>b.disabled=false);
 }
 
 // ============================================================================================
@@ -484,6 +638,7 @@ async function loadFile(e){
 $('play').addEventListener('click',()=>{ if(playing){ pause(); draw(); } else play(); });
 $('prev').addEventListener('click',()=>choose(current-1));
 $('next').addEventListener('click',()=>choose(current+1));
+$('export').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) startExport(b.dataset.shape); });
 $('songs').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) choose(+b.dataset.i); });
 $('seek').addEventListener('input',e=>whilePaused(()=>{ offset=e.target.value/1000*song().len; }));
 addEventListener('keydown',e=>{

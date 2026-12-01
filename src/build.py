@@ -10,6 +10,7 @@ page = page.replace('{{STIX_ITALIC}}', b64(root / 'fonts/stix-two-text-latin-400
 page = page.replace('{{NOTO_REGULAR}}', b64(root / 'fonts/noto-sans-latin-400-normal.woff2'))
 page = page.replace('{{PIANO}}', folder('piano', '*.mp3'))
 page = page.replace('{{MIDI_SONGS}}', folder('songs', '*.mid'))
+page = page.replace('{{MP4_MUXER}}', (root / 'vendor/mp4-muxer.js').read_text())
 assert '{{' not in page
 (root / 'index.html').write_text(page)
 print('index.html', round(len(page) / 1024), 'KB')

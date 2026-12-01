@@ -32,17 +32,25 @@ from 750 nm to 380 nm. Each note takes the same relative position in light as it
 measured on a log scale like the graph. Low notes are red and high notes are violet.
 A note always gets the same color, in every song.
 
+## Export
+
+Save any song as a 4K video, 16:9 or 9:16, or as a lossless WAV. Every frame is drawn and every sample
+is computed, so nothing is dropped. The sound uses the full studio piano. Works in Chrome, Edge or Safari
+on a computer.
+
 ## Build
 
 ```
 python3 src/build.py
 ```
 
-The build packs `src/template.html`, `fonts/`, `piano/` and `songs/` into `index.html`.
-The piano recordings were retuned to their exact frequencies with `tools/tune_piano.py`.
+The build packs `src/template.html`, `fonts/`, `piano/`, `songs/` and `vendor/` into `index.html`.
+The piano recordings were retuned to their exact frequencies with `tools/tune_piano.py`:
+`piano/` is a light copy for playing, and `piano-hq/` is lossless (48 kHz, 24-bit) for export.
 
 ## Credits
 
-- Piano recordings: [tonejs-instruments](https://github.com/Makefully-Studios/tonejs-instruments) (MIT), retuned
+- Piano: [Salamander Grand Piano](https://github.com/sfzinstruments/SalamanderGrandPiano) by Alexander Holm (CC BY 3.0), retuned
+- MP4 packing: [mp4-muxer](https://github.com/Vanilagy/mp4-muxer) (MIT)
 - Fonts: STIX Two Text and Noto Sans (SIL Open Font License)
 - Stones: from *Ultima Online*
