@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2ᵃ·3ᵇ</title>
+<style>
+/* Music drawn as math: each part of a song is a step function f(t) whose height is the note's frequency.
+   The sound is computed too (no recordings), and the fonts are inside this file, so it works offline. */
+
+/* Fonts: STIX Two Text (math) and Noto Sans (controls), both SIL Open Font License 1.1 */
+@font-face{font-family:"STIX Two Text";font-style:normal;font-weight:400;src:url(data:font/woff2;base64,{{STIX_REGULAR}}) format("woff2")}
+@font-face{font-family:"STIX Two Text";font-style:italic;font-weight:400;src:url(data:font/woff2;base64,{{STIX_ITALIC}}) format("woff2")}
+@font-face{font-family:"Noto Sans";font-style:normal;font-weight:400;src:url(data:font/woff2;base64,{{NOTO_REGULAR}}) format("woff2")}
+
+:root{
+  color-scheme:dark;
+  /* page */
+  --bg:#070707; --ink:#ececec; --muted:#8c8c8c; --panel:#161616; --edge:#2a2a2a; --accent:#f0f0f0;
+  /* graph (the canvas reads these too, so the caption and the axis labels always match) */
+  --graph-text:rgba(255,255,255,.5); --graph-axis:#7d7d7d; --graph-grid:rgba(255,255,255,.06);
+  /* type */
+  --math:"STIX Two Text",Georgia,serif; --ui:"Noto Sans",system-ui,sans-serif;
+  --size:15px; --math-size:17px;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--size)/1.5 var(--ui);overflow-x:clip}
+main{max-width:1000px;margin:0 auto;padding:clamp(18px,4vw,44px) max(4vw,14px) 40px}
+button{font:inherit;color:inherit;cursor:pointer;border:0}
+button:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:3px}
+
+.graph{position:relative;height:clamp(300px,52vw,500px)}
+.graph canvas{position:absolute;inset:0;width:100%;height:100%}
+.caption{margin:6px 0 0;text-align:center;font:var(--math-size)/1.3 var(--math);color:var(--graph-text);overflow-wrap:anywhere}
+
+.seek{display:flex;align-items:center;gap:12px;max-width:640px;margin:18px auto 0;color:var(--muted);font-variant-numeric:tabular-nums}
+.seek input{flex:1;height:28px;accent-color:var(--accent)}
+.controls{display:flex;align-items:center;justify-content:center;gap:14px;margin:14px 0 8px}
+.round{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:var(--panel)}
+.round svg{width:22px;height:22px;fill:var(--ink)}
+.round.play{width:72px;height:72px;background:var(--accent)}
+.round.play svg{width:30px;height:30px;fill:var(--bg)}
+.status{margin:0;text-align:center;color:var(--muted)}
+.status:empty{display:none}
+
+h2{margin:18px 0 10px;text-align:center;font-size:var(--size);font-weight:400;color:var(--muted)}
+.songs{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.chip{display:inline-flex;align-items:center;min-height:44px;padding:8px 16px;border-radius:22px;background:var(--panel);color:var(--muted);border:1px solid var(--edge)}
+.chip[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+.chip.upload{cursor:pointer;border-style:dashed}
+.chip.upload input{position:absolute;width:1px;height:1px;opacity:0}
+</style>
+</head>
+<body>
+<main>
+  <div class="graph"><canvas id="graph" aria-label="Each part of the song: its note's frequency over time"></canvas></div>
+  <p class="caption"><i>f</i>(<i>t</i>) = <span id="title"></span></p>
+  <div class="seek"><span id="timeNow">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Song position"><span id="timeTotal">0:00</span></div>
+  <div class="controls">
+    <button class="round" id="prev" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+    <button class="round play" id="play" aria-label="Play"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4v16l13-8z"/></svg></button>
+    <button class="round" id="next" aria-label="Next song"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+  </div>
+  <p class="status" id="status" role="status"></p>
+  <h2>Songs</h2>
+  <div class="songs" id="songs"></div>
+</main>
+
+<script>
+{
+// ============================================================================================
+// Settings: every size, range and timing used below is set here, once
+// ============================================================================================
+const css=name=>getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const GRAPH={
+  fLo:25, fHi:3200,                          // the frequency axis (Hz), the same for every song
+  labels:[32,64,128,256,512,1024,2048],      // axis lines: the C's, powers of two
+  window:14, windowNarrow:9, playhead:.7,    // seconds in view while scrolling; where the dot sits (0..1)
+  line:2.4, tick:1.2, dot:4.5, minNote:4,    // px: line width, re-played-note tick, dot radius, shortest note
+  dash:[3,7], minDashed:20, faint:.45,       // pause line: dash pattern, narrowest gap drawn dashed (px), opacity
+  text:css('--graph-text'), axis:css('--graph-axis'), grid:css('--graph-grid'),
+  font:`${css('--size')} ${css('--math')}`, fontItalic:`italic ${css('--size')} ${css('--math')}`,
+};
+const TIMING={
+  longPause:5,                               // a pause longer than this (s) fades out instead of waiting
+  fadeOut:1.5, fadeIn:.75,                   // seconds a line takes to fade out, and to fade back in
+  chord:.03, hairline:.06,                   // notes this close together start together; gaps this short are no pause
+};
+const R=null;                                // a silence (rest) in note lists
+
+// ============================================================================================
+// Tuning: Pythagorean, from middle C = 256 Hz (so A4 = 432 Hz)
+// Every note is reached from C by pure fifths (3:2) and octaves (2:1), so its ratio uses only 2s and 3s:
+// C 256 · D 288 · E 324 · F 341.33 · G 384 · A 432 · B 486, and the black keys in between.
+// Notes are numbered like MIDI: 60 = middle C, +1 per semitone.
+// ============================================================================================
+const PYTHAGOREAN=[1,256/243,9/8,32/27,81/64,4/3,729/512,3/2,128/81,27/16,16/9,243/128];
+const pitchClass=m=>((m%12)+12)%12;
+const noteHz=m=>256*2**((m-pitchClass(m)-60)/12)*PYTHAGOREAN[pitchClass(m)];   // this octave's C x the note's ratio
+const position=f=>60+12*Math.log2(f/256);                                       // a frequency's place on the note scale (middle C = 60)
+
+// ============================================================================================
+// Built-in songs: each part is a list of [note, beats], top part first
+// ============================================================================================
+const SONGS=(()=>{
+  const repeat=(a,n)=>Array.from({length:n},()=>a).flat();
+  const shift=(a,k)=>a.map(([m,d])=>[m===R?R:m+k,d]);
+  // chords as [root, fifth, third] in the bass register, spread out root-fifth-third-fifth
+  const CHORD={C:[48,55,52],G:[43,50,47]};
+  const arpeggios=list=>list.flatMap(([name,beats])=>{ const [r,f,t]=CHORD[name], order=[r,f,t,f]; return Array.from({length:beats},(_,i)=>[order[i%4],1]); });
+
+  // Für Elise (1 beat = an eighth note; a bar = 3)
+  const elPickup=[[76,.5],[75,.5]];
+  const elCore=[[76,.5],[75,.5],[76,.5],[71,.5],[74,.5],[72,.5],[69,1.5],[60,.5],[64,.5],[69,.5]];
+  const elEnd1=[[71,1.5],[64,.5],[68,.5],[71,.5],[72,1.5],[64,.5],[76,.5],[75,.5]];
+  const elEnd2=[[71,1.5],[64,.5],[72,.5],[71,.5]];
+  const elToMiddle=[[69,1.5],[71,.5],[72,.5],[74,.5]];
+  const elMiddle=[[76,1.5],[67,.5],[77,.5],[76,.5],[74,1.5],[65,.5],[76,.5],[74,.5],[72,1.5],[64,.5],[74,.5],[72,.5],[71,1.5],[64,.5],[76,.5],[75,.5]];
+  const elTheme=[...elCore,...elEnd1,...elCore,...elEnd2];
+  const elBar={Am:[[45,.5],[52,.5],[57,2]],E:[[40,.5],[52,.5],[56,2]],C:[[48,.5],[55,.5],[60,2]],G:[[43,.5],[55,.5],[59,2]],R:[[R,3]]};
+  const elBass=s=>s.split(' ').flatMap(name=>elBar[name]), elThemeBass='R Am E Am R Am E';
+
+  // In the Hall of the Mountain King
+  const king=[[59,.5],[61,.5],[62,.5],[64,.5],[66,.5],[62,.5],[66,1],[65,.5],[61,.5],[65,1],[64,.5],[60,.5],[64,1],
+    [59,.5],[61,.5],[62,.5],[64,.5],[66,.5],[62,.5],[66,.5],[71,.5],[69,.5],[66,.5],[62,.5],[66,.5],[69,2]];
+  const kingBass=repeat([[47,.5],[42,.5]],16);
+
+  // Ode to Joy
+  const odeA =[[64,1],[64,1],[65,1],[67,1],[67,1],[65,1],[64,1],[62,1],[60,1],[60,1],[62,1],[64,1],[64,1.5],[62,.5],[62,2]];
+  const odeA2=[[64,1],[64,1],[65,1],[67,1],[67,1],[65,1],[64,1],[62,1],[60,1],[60,1],[62,1],[64,1],[62,1.5],[60,.5],[60,2]];
+  const odeB =[[62,1],[62,1],[64,1],[60,1],[62,1],[64,.5],[65,.5],[64,1],[60,1],[62,1],[64,.5],[65,.5],[64,1],[62,1],[60,1],[62,1],[55,2]];
+  const cA=[['C',4],['G',4],['C',4],['G',4]], cA2=[['C',4],['G',4],['C',4],['G',2],['C',2]], cB=[['G',2],['C',2],['G',2],['C',2],['G',4],['C',2],['G',2]];
+
+  // Row, Row, Row Your Boat (a round in 6/8: 1 beat = a quarter note, a bar = 3)
+  const row=[[60,1.5],[60,1.5],[60,1],[62,.5],[64,1.5],[64,1],[62,.5],[64,1],[65,.5],[67,3],
+    [72,.5],[72,.5],[72,.5],[67,.5],[67,.5],[67,.5],[64,.5],[64,.5],[64,.5],[60,.5],[60,.5],[60,.5],[67,1],[65,.5],[64,1],[62,.5],[60,3]];
+
+  return [
+    {name:'Für Elise',bpm:165,parts:[
+      [...elPickup,...elTheme,...elToMiddle,...elMiddle,...elTheme,...elToMiddle,...elMiddle,...elTheme,[69,3]],
+      [[R,1],...elBass(`${elThemeBass} Am C G Am E ${elThemeBass} Am C G Am E ${elThemeBass} Am`)]]},
+    {name:'In the Hall of the Mountain King',bpm:96,bpmEnd:200,parts:[      // speeds up from 96 to 200 beats a minute
+      [...king,...king,...shift(king,12),...shift(king,12),...shift(king,24),[83,1],[78,1],[71,2]],
+      [...repeat(kingBass,5),[47,1],[42,1],[35,2]]]},
+    {name:'Ode to Joy',bpm:120,parts:[
+      [...odeA,...odeA2,...odeB,...odeA2,...odeB,...odeA2],
+      arpeggios([...cA,...cA2,...cB,...cA2,...cB,...cA2])]},
+    {name:'Row, Row, Row Your Boat',bpm:100,parts:[                         // a 3-part round: each voice two bars later
+      [...shift(row,12),...shift(row,12),[R,12]], [[R,6],...row,...row,[R,6]], [[R,12],...shift(row,-12),...shift(row,-12)]]},
+  ];
+})();
+
+// ============================================================================================
+// From notes to what the graph draws
+// A song holds: lines (one per part, each a list of {m: note or R, t: start s, d: length s}),
+// notes (everything to play: {m, t, d, v: loudness}) and len (seconds).
+// ============================================================================================
+function songFromBeats({name,bpm,bpmEnd=bpm,parts}){
+  const beats=list=>list.reduce((sum,[,d])=>sum+d,0), total=Math.max(...parts.map(beats));
+  const rate=(bpmEnd-bpm)/total;   // the tempo can speed up evenly over the song
+  const seconds=b=>rate?60/rate*Math.log((bpm+rate*b)/bpm):b*60/bpm;
+  const lines=parts.map(list=>{ let b=0; return list.map(([m,d])=>{ const seg={m,t:seconds(b),d:seconds(b+d)-seconds(b)}; b+=d; return seg; }); });
+  const notes=lines.flatMap((line,i)=>line.filter(n=>n.m!==R).map(n=>({...n,v:i===0?.85:.7}))).sort((a,b)=>a.t-b.t);
+  return finishSong({name,lines,notes});
+}
+function finishSong(s){
+  s.len=Math.max(...s.lines.filter(l=>l.length).map(l=>l.at(-1).t+l.at(-1).d));
+  for(const line of s.lines){
+    while(line.length&&line[0].m===R) line.shift();            // a part shows from its first note
+    while(line.length&&line.at(-1).m===R) line.pop();          // to its last
+    let last=line[0]?.m;
+    line.forEach((n,i)=>{
+      if(n.m!==R) last=n.m;
+      n.level=last;                                            // the height to draw at: a pause stays at the last note
+      n.again=i>0&&n.m!==R&&line[i-1].m===n.m;                 // the same note played again
+      n.enters=n.m!==R&&(i===0||(line[i-1].m===R&&line[i-1].d>TIMING.longPause));   // first note, or back after a long pause
+    });
+  }
+  return s;
+}
+// A line that follows a part's NEWEST note (what you hear change) rather than every note still ringing:
+// a note holds until the part's next note starts. Notes starting together (a chord) show the one pick() chooses.
+function newestNoteLine(notes,pick){
+  notes=notes.slice().sort((a,b)=>a.t-b.t); const out=[];
+  const push=(m,t,d)=>{ if(d<=0) return; const prev=out.at(-1); if(m===R&&prev?.m===R&&Math.abs(prev.t+prev.d-t)<1e-6) prev.d+=d; else out.push({m,t,d}); };
+  for(let i=0;i<notes.length;){
+    const t=notes[i].t; let j=i, m=notes[i].m, end=t+notes[i].d;
+    while(j+1<notes.length&&notes[j+1].t-t<TIMING.chord){ j++; m=pick(m,notes[j].m); end=Math.max(end,notes[j].t+notes[j].d); }
+    const next=j+1<notes.length?notes[j+1].t:Infinity, stop=Math.min(end,next), hairline=next-stop<TIMING.hairline;
+    push(m,t,(hairline?next:stop)-t); if(!hairline&&next<Infinity) push(R,stop,next-stop);
+    i=j+1;
+  }
+  return out;
+}
+
+// ============================================================================================
+// MIDI files: read the notes, then give each instrument part one line
+// ============================================================================================
+function readMidi(buffer){
+  const d=new DataView(buffer); let p=0;
+  const text=n=>{ let s=''; for(let i=0;i<n;i++) s+=String.fromCharCode(d.getUint8(p+i)); p+=n; return s; };
+  const u32=()=>{ const v=d.getUint32(p); p+=4; return v; }, u16=()=>{ const v=d.getUint16(p); p+=2; return v; };
+  const varLen=()=>{ let v=0,b; do{ b=d.getUint8(p++); v=(v<<7)|(b&127); }while(b&128); return v; };
+  if(text(4)!=='MThd') throw new Error('That is not a MIDI file.');
+  const headerLen=u32(); u16(); const tracks=u16(), division=u16(); p=8+headerLen;
+  if(division&0x8000) throw new Error('This MIDI timing format is not supported.');
+  const tempos=[[0,500000]], events=[];
+  for(let k=0;k<tracks&&p+8<=d.byteLength;){
+    const id=text(4), len=u32(), end=Math.min(p+len,d.byteLength);
+    if(id!=='MTrk'){ p=end; continue; } k++;
+    let tick=0, running=0;
+    while(p<end){
+      tick+=varLen(); let st=d.getUint8(p); if(st<0x80) st=running; else p++;
+      if(st===0xFF){ const type=d.getUint8(p++), l=varLen(); if(type===0x51) tempos.push([tick,(d.getUint8(p)<<16)|(d.getUint8(p+1)<<8)|d.getUint8(p+2)]); p+=l; continue; }
+      if(st===0xF0||st===0xF7){ p+=varLen(); continue; }
+      running=st; const kind=st&0xF0, ch=st&15, a=d.getUint8(p++), b=(kind===0xC0||kind===0xD0)?0:d.getUint8(p++);
+      if(ch===9) continue;                                                  // drums have no pitch: skipped
+      const part=(k-1)*16+ch;
+      if(kind===0x90&&b>0) events.push({tick,m:a,on:1,v:b,part});
+      else if(kind===0x80||kind===0x90) events.push({tick,m:a,on:0,part});
+      else if(kind===0xB0&&(a===7||a===11)) events.push({tick,cc:a,value:b,on:.5,part});   // volume / expression
+    }
+    p=end;
+  }
+  tempos.sort((a,b)=>a[0]-b[0]);
+  const marks=[]; let sec=0;
+  tempos.forEach(([tk,us],i)=>{ if(i) sec+=(tk-tempos[i-1][0])*tempos[i-1][1]/division/1e6; marks.push([tk,us,sec]); });
+  const toSeconds=tk=>{ let m=marks[0]; for(const x of marks){ if(x[0]<=tk) m=x; else break; } return m[2]+(tk-m[0])*m[1]/division/1e6; };
+  events.sort((a,b)=>a.tick-b.tick||a.on-b.on);
+  const held=new Map(), volume=new Map(), expression=new Map(), notes=[];
+  for(const e of events){
+    if(e.cc){ (e.cc===7?volume:expression).set(e.part,e.value); continue; }
+    const key=e.part*128+e.m;
+    if(e.on){ e.gain=(volume.get(e.part)??100)/127*(expression.get(e.part)??127)/127; if(!held.has(key)) held.set(key,[]); held.get(key).push(e); continue; }
+    const start=held.get(key)?.shift(); if(!start) continue;
+    const t=toSeconds(start.tick), t2=toSeconds(e.tick);
+    if(t2>t) notes.push({m:start.m,t,d:t2-t,v:Math.max(.05,start.v/127*start.gain),part:start.part});
+  }
+  if(!notes.length) throw new Error('No notes found in that file.');
+  notes.sort((a,b)=>a.t-b.t);
+  const t0=notes[0].t, loudest=Math.max(...notes.map(n=>n.v));
+  notes.forEach(n=>{ n.t-=t0; n.v=n.v/loudest*.9; });                       // start at 0, even out loudness
+  return notes;
+}
+// Parts that are exact copies of another part (often doubled slightly later for a fuller sound), or that
+// only take turns / play the very same notes in a similar range, share one line. Every note still plays.
+function songFromMidi(name,notes){
+  const byPart=new Map(); for(const n of notes){ if(!byPart.has(n.part)) byPart.set(n.part,[]); byPart.get(n.part).push(n); }
+  let parts=[...byPart.values()].map(ns=>({ns:ns.sort((a,b)=>a.t-b.t),avg:ns.reduce((sum,n)=>sum+n.m,0)/ns.length}));
+  while(parts.length>10){                                                   // too many parts: fold the smallest into its nearest
+    parts.sort((a,b)=>a.ns.length-b.ns.length); const small=parts.shift();
+    parts.reduce((a,b)=>Math.abs(b.avg-small.avg)<Math.abs(a.avg-small.avg)?b:a).ns.push(...small.ns);
+  }
+  const isCopy=(A,B)=>{ if(Math.abs(A.length-B.length)>A.length*.05) return false; let same=0;
+    for(let i=0;i<Math.min(A.length,B.length);i++) if(A[i].m===B[i].m&&Math.abs(A[i].t-B[i].t)<.2) same++; return same>=A.length*.9; };
+  parts=parts.filter((p,j)=>!parts.slice(0,j).some(q=>isCopy(q.ns,p.ns))).sort((a,b)=>b.avg-a.avg);
+  const sounding=line=>line.reduce((sum,n)=>sum+(n.m!==R?n.d:0),0);
+  const clash=(A,B)=>{ let i=0,j=0,c=0;                                     // seconds two lines sound different notes
+    while(i<A.length&&j<B.length){ const a=A[i], b=B[j], lo=Math.max(a.t,b.t), hi=Math.min(a.t+a.d,b.t+b.d);
+      if(hi>lo&&a.m!==R&&b.m!==R&&a.m!==b.m) c+=hi-lo; if(a.t+a.d<b.t+b.d) i++; else j++; }
+    return c; };
+  const groups=[];
+  for(const p of parts){
+    const line=newestNoteLine(p.ns,Math.max);
+    const g=groups.find(g=>Math.abs(g.avg-p.avg)<12&&clash(g.line,line)<.03*Math.min(sounding(g.line),sounding(line)));
+    if(g){ g.ns=g.ns.concat(p.ns); g.line=newestNoteLine(g.ns,Math.max); } else groups.push({avg:p.avg,ns:p.ns.slice(),line});
+  }
+  let lines=groups.map(g=>g.line);
+  if(groups.length===1){                                                    // one track (e.g. a piano piece): upper notes, lower notes
+    const ns=groups[0].ns; lines=[ns.filter(n=>n.m>=60),ns.filter(n=>n.m<60)].filter(x=>x.length).map((x,i)=>newestNoteLine(x,i?Math.min:Math.max));
+  }
+  return finishSong({name,lines,notes:notes.slice()});
+}
+
+// ============================================================================================
+// Sound: real piano recordings of every C, D♯, F♯ and A, retuned ahead of time (tools/tune_piano.py)
+// so each one sounds exactly at noteHz(). Any other note plays the nearest recording, sped up or
+// slowed down by the Pythagorean ratio between the two notes, so every note is exact too.
+// ============================================================================================
+const PIANO={{PIANO}};                       // note name → recording (base64 mp3)
+const RELEASE=.35;                           // seconds a let-go key takes to fall silent
+let audio=null, out=null, piano=null; const ringing=new Set();
+function startAudio(){
+  if(!audio){
+    audio=new (window.AudioContext||window.webkitAudioContext)();
+    out=audio.createGain(); out.gain.value=.9; out.connect(audio.createDynamicsCompressor()).connect(audio.destination);
+  }
+  if(audio.state!=='running') audio.resume();
+}
+async function loadPiano(){                  // 'Fs3' → note 54, decoded once
+  const noteOf=name=>{ const sharp=name[1]==='s'?1:0; return (+name.slice(1+sharp)+1)*12+{C:0,D:2,F:5,A:9}[name[0]]+sharp; };
+  const decode=b64=>new Promise((ok,fail)=>audio.decodeAudioData(fromBase64(b64),ok,fail));
+  piano=await Promise.all(Object.entries(PIANO).map(async([name,b64])=>({m:noteOf(name),buffer:await decode(b64)})));
+}
+function playNote(m,at,length,loudness){
+  const near=piano.reduce((a,b)=>Math.abs(b.m-m)<Math.abs(a.m-m)?b:a), end=at+length;
+  const src=audio.createBufferSource(), gain=audio.createGain();
+  src.buffer=near.buffer; src.playbackRate.value=noteHz(m)/noteHz(near.m);   // a Pythagorean ratio
+  gain.gain.setValueAtTime(0,at); gain.gain.linearRampToValueAtTime(loudness,at+.003);
+  gain.gain.setValueAtTime(loudness,end); gain.gain.linearRampToValueAtTime(.0001,end+RELEASE);
+  src.connect(gain).connect(out); src.start(at); src.stop(end+RELEASE+.05);
+  ringing.add(src); src.onended=()=>ringing.delete(src);
+}
+
+// ============================================================================================
+// Playback
+// ============================================================================================
+const MIDI_SONGS={{MIDI_SONGS}};           // song name → MIDI file (base64), from the songs/ folder
+const fromBase64=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0)).buffer;
+const songs=[...Object.entries(MIDI_SONGS).map(([name,b64])=>songFromMidi(name,readMidi(fromBase64(b64)))),
+             ...SONGS.map(songFromBeats)];
+let current=0, playing=false, offset=0, startedAt=0, nextNote=0, timer=null;
+const song=()=>songs[current];
+const now=()=>playing?Math.min(audio.currentTime-startedAt,song().len):offset;
+function schedule(){                                    // queue the notes due in the next 0.3 s
+  const s=song(), until=audio.currentTime+.3;
+  while(nextNote<s.notes.length){ const n=s.notes[nextNote], at=startedAt+n.t; if(at>until) break;
+    if(at>=audio.currentTime-.02) playNote(n.m,Math.max(at,audio.currentTime),n.d,n.v); nextNote++; }
+  if(now()>=s.len+.2){ pause(); offset=0; draw(); }
+}
+async function play(){
+  startAudio();
+  if(!piano){ status('Loading piano…'); try{ await loadPiano(); status(''); }catch(e){ status('Could not load the piano sound.'); return; } }
+  if(offset>=song().len) offset=0;
+  startedAt=audio.currentTime+.05-offset;
+  nextNote=song().notes.findIndex(n=>n.t>=offset-.001); if(nextNote<0) nextNote=song().notes.length;
+  playing=true; setPlayIcon(); timer=setInterval(schedule,40); schedule(); requestAnimationFrame(frame);
+}
+function pause(){
+  if(playing) offset=now();
+  playing=false; clearInterval(timer); ringing.forEach(s=>{ try{ s.stop(); }catch(e){} }); ringing.clear(); setPlayIcon();
+}
+function whilePaused(change){ const was=playing; pause(); change(); if(was) play(); else draw(); }
+function frame(){ if(!playing) return; draw(); requestAnimationFrame(frame); }
+
+// ============================================================================================
+// Colour: hearing mapped onto sight. 20 Hz (lowest we hear) = deep red light (750 nm), 20,000 Hz (highest)
+// = violet (380 nm), in proportion by octaves. Most music lands red → orange → yellow → green.
+// ============================================================================================
+function lightRGB(nm){                                  // a wavelength -> [r,g,b] in 0..1
+  let r=0,g=0,b=0;
+  if(nm<440){ r=-(nm-440)/60; b=1; } else if(nm<490){ g=(nm-440)/50; b=1; } else if(nm<510){ g=1; b=-(nm-510)/20; }
+  else if(nm<580){ r=(nm-510)/70; g=1; } else if(nm<645){ r=1; g=-(nm-645)/65; } else r=1;
+  const edge=nm<420?.3+.7*(nm-380)/40:nm>700?.3+.7*(780-nm)/80:1;   // dimmer at the ends of the spectrum
+  return [r,g,b].map(c=>Math.pow(c*edge,.8));
+}
+const colours=new Map();
+function noteColour(m){
+  if(!colours.has(m)){
+    const u=Math.max(0,Math.min(1,Math.log2(noteHz(m)/20)/Math.log2(1000))), soften=.35;
+    const rgb=lightRGB(750/Math.pow(750/380,u)).map(v=>Math.round(255*(v*(1-soften)+soften)));
+    colours.set(m,`rgb(${rgb.join(',')})`);
+  }
+  return colours.get(m);
+}
+
+// ============================================================================================
+// Drawing
+// ============================================================================================
+const $=id=>document.getElementById(id);
+const canvas=$('graph'), cx=canvas.getContext('2d');
+let W=0, H=0;
+new ResizeObserver(()=>{ const r=canvas.getBoundingClientRect(), dpr=devicePixelRatio||1; W=r.width; H=r.height;
+  canvas.width=W*dpr; canvas.height=H*dpr; cx.setTransform(dpr,0,0,dpr,0,0); draw(); }).observe(canvas);
+
+function line(x0,y0,x1,y1){ cx.beginPath(); cx.moveTo(x0,y0); cx.lineTo(x1,y1); cx.stroke(); }
+// a faint dashed line at height y that fades out from x0 toward x1 (x1 < x0 makes it a fade-in)
+function fadingDashes(x0,x1,y,colour){
+  if(x1===x0) return;
+  const fade=cx.createLinearGradient(x0,0,x1,0); fade.addColorStop(0,colour); fade.addColorStop(1,'rgba(0,0,0,0)');
+  cx.save(); cx.setLineDash(GRAPH.dash); cx.globalAlpha=GRAPH.faint; cx.strokeStyle=fade; line(x0,y,x1,y); cx.restore();
+}
+function drawAxes(g){
+  cx.strokeStyle=cx.fillStyle=GRAPH.axis; cx.lineWidth=1.5;
+  cx.beginPath(); cx.moveTo(g.left,g.top-22); cx.lineTo(g.left,g.base); cx.lineTo(g.right+16,g.base); cx.stroke();
+  const arrow=(x,y,dx,dy)=>{ cx.beginPath(); cx.moveTo(x+dx*12,y+dy*12); cx.lineTo(x-dy*5.5,y+dx*5.5); cx.lineTo(x+dy*5.5,y-dx*5.5); cx.closePath(); cx.fill(); };
+  arrow(g.right+16,g.base,1,0); arrow(g.left,g.top-22,0,-1);
+  cx.fillStyle=GRAPH.text; cx.textBaseline='middle';
+  cx.font=GRAPH.fontItalic; cx.textAlign='left'; cx.fillText('t',g.right+32,g.base);
+  cx.textAlign='right'; cx.fillText('Hz',g.left-12,g.top-28);
+  cx.font=GRAPH.font;
+  for(const f of GRAPH.labels){
+    const y=g.height(position(f));
+    cx.fillText(String(f),g.left-12,y);
+    cx.save(); cx.globalCompositeOperation='destination-over'; cx.strokeStyle=GRAPH.grid; cx.lineWidth=1; line(g.left,y,g.right,y); cx.restore();
+  }
+}
+// One part, up to time t:
+//  · a note: a flat line in its colour; a step between notes blends the two colours; a tick if it's played again
+//  · a short pause: a faint dashed line at the last note's height (plain if too narrow for dashes)
+//  · a long pause, or after the part's last note: the line fades out
+//  · entering (first note, or after a long pause): the line fades in just before the note
+function drawPart(segs,g,t){
+  const until=Math.min(g.v1,t); let prevY=null, prevColour=null, xEnd=-Infinity;
+  cx.lineWidth=GRAPH.line; cx.lineCap='round'; cx.lineJoin='round';
+  for(const n of segs){
+    if(n.t+n.d<g.v0) continue;
+    if(n.enters&&n.t-TIMING.fadeIn<=until) fadingDashes(g.X(n.t),g.X(n.t-TIMING.fadeIn),g.Y(n.level),noteColour(n.level));
+    if(n.t>until) break;
+    const y=g.Y(n.level), colour=noteColour(n.level);
+    let x0=Math.max(g.X(n.t),xEnd), x1=g.X(n.t+n.d);
+    if(n.m===R){
+      const long=n.d>TIMING.longPause;
+      if(long) fadingDashes(x0,g.X(n.t+TIMING.fadeOut),y,colour);
+      else { cx.save(); cx.setLineDash(x1-x0<GRAPH.minDashed?[]:GRAPH.dash); cx.globalAlpha=GRAPH.faint; cx.strokeStyle=colour; line(x0,y,x1,y); cx.restore(); }
+      prevY=long?null:y; prevColour=colour; continue;
+    }
+    x1=Math.max(x1,x0+GRAPH.minNote);                   // very short notes stay visible
+    if(prevY!==null&&Math.abs(prevY-y)>.5){
+      const blend=cx.createLinearGradient(0,prevY,0,y); blend.addColorStop(0,prevColour); blend.addColorStop(1,colour);
+      cx.strokeStyle=blend; line(x0,prevY,x0,y);
+    }
+    cx.strokeStyle=colour; line(x0,y,x1,y);
+    if(n.again){ cx.save(); cx.lineWidth=GRAPH.tick; line(x0,y-5,x0,y+5); cx.restore(); }
+    prevY=y; prevColour=colour; xEnd=x1;
+  }
+  const last=segs.at(-1);
+  if(last&&t>last.t+last.d) fadingDashes(Math.max(g.X(last.t+last.d),xEnd),g.X(last.t+last.d+TIMING.fadeOut),g.Y(last.level),noteColour(last.level));
+}
+// a dot on each part at the playhead: solid on a note, hollow while it waits out a pause
+function drawDots(s,g,t,x){
+  for(const part of s.lines){
+    const n=part.find(n=>t>=n.t&&t<n.t+n.d); if(!n||(n.m===R&&n.d>TIMING.longPause)) continue;
+    const colour=noteColour(n.level), waiting=n.m===R&&g.X(n.t+n.d)-g.X(n.t)>=GRAPH.minDashed;
+    cx.beginPath(); cx.arc(x,g.Y(n.level),GRAPH.dot,0,7);
+    if(waiting){ cx.lineWidth=2; cx.strokeStyle=colour; cx.globalAlpha=.6; cx.stroke(); cx.globalAlpha=1; }
+    else { cx.fillStyle=colour; cx.fill(); }
+  }
+}
+function draw(){
+  if(!W) return;
+  cx.clearRect(0,0,W,H);
+  const s=song(), t=now();
+  // where things go: x is time (scrolling for long songs), y is frequency on the fixed axis
+  const left=Math.max(52,W*.08), base=H-40, top=46, bottom=base-14, right=W-58, start=left+4;
+  const view=W<520?GRAPH.windowNarrow:GRAPH.window, span=s.len<=view*1.15?s.len:view;
+  const v0=span===s.len?0:Math.max(0,Math.min(t-span*GRAPH.playhead,s.len-span));
+  const lo=position(GRAPH.fLo), hi=position(GRAPH.fHi);
+  const height=p=>bottom-Math.max(-.02,Math.min(1.02,(p-lo)/(hi-lo)))*(bottom-top);
+  const g={left,base,top,right,v0,v1:v0+span,height,X:sec=>start+(sec-v0)/span*(right-start),Y:m=>height(position(noteHz(m)))};
+  const x=g.X(Math.min(t,s.len));
+  if(t>0){
+    cx.save(); cx.beginPath(); cx.rect(start,0,x-start,H); cx.clip();
+    for(let i=s.lines.length-1;i>=0;i--) drawPart(s.lines[i],g,t);
+    cx.restore();
+    // older notes fade toward the y-axis; the newest stay bright
+    const fade=cx.createLinearGradient(start,0,x,0);
+    fade.addColorStop(0,'rgba(0,0,0,.95)'); fade.addColorStop(.75,'rgba(0,0,0,.35)'); fade.addColorStop(1,'rgba(0,0,0,0)');
+    cx.save(); cx.globalCompositeOperation='destination-out'; cx.fillStyle=fade; cx.fillRect(start-2,0,x-start+1,H); cx.restore();
+    drawDots(s,g,t,x);
+  }
+  drawAxes(g);
+  $('timeNow').textContent=clock(t);
+  if(document.activeElement!==$('seek')) $('seek').value=Math.round(t/s.len*1000);
+}
+
+// ============================================================================================
+// Page and controls
+// ============================================================================================
+const status=msg=>$('status').textContent=msg;
+const clock=sec=>Math.floor(sec/60)+':'+String(Math.floor(sec%60)).padStart(2,'0');
+function setPlayIcon(){
+  $('playIcon').innerHTML=playing?'<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>':'<path d="M7 4v16l13-8z"/>';
+  $('play').setAttribute('aria-label',playing?'Pause':'Play');
+}
+function listSongs(){
+  $('songs').innerHTML=songs.map((_,i)=>`<button class="chip" data-i="${i}" aria-pressed="${i===current}"></button>`).join('')
+    +'<label class="chip upload">+ Load MIDI file<input type="file" id="file" accept=".mid,.midi,audio/midi"></label>';
+  $('songs').querySelectorAll('button').forEach((b,i)=>b.textContent=songs[i].name);
+  $('file').addEventListener('change',loadFile);
+}
+function choose(i){
+  pause(); current=(i+songs.length)%songs.length; offset=0;
+  $('songs').querySelectorAll('button').forEach((b,k)=>b.setAttribute('aria-pressed',k===current));
+  $('title').textContent=song().name; $('timeTotal').textContent=clock(song().len); draw();
+}
+async function loadFile(e){
+  const file=e.target.files[0]; if(!file) return;
+  try{
+    const name=file.name.replace(/\.(mid|midi)$/i,'').replace(/[_-]+/g,' ').slice(0,60);
+    songs.push(songFromMidi(name,readMidi(await file.arrayBuffer()))); listSongs(); choose(songs.length-1); status('');
+  }catch(err){ status(err.message||'Could not read that file.'); }
+}
+$('play').addEventListener('click',()=>{ if(playing){ pause(); draw(); } else play(); });
+$('prev').addEventListener('click',()=>choose(current-1));
+$('next').addEventListener('click',()=>choose(current+1));
+$('songs').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) choose(+b.dataset.i); });
+$('seek').addEventListener('input',e=>whilePaused(()=>{ offset=e.target.value/1000*song().len; }));
+addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT') return;
+  if(e.key==='ArrowLeft') choose(current-1);
+  if(e.key==='ArrowRight') choose(current+1);
+  if(e.key===' '){ e.preventDefault(); $('play').click(); }
+});
+listSongs(); choose(0);
+document.fonts?.ready.then(draw);   // redraw once the graph font is ready
+}
+</script>
+</body>
+</html>

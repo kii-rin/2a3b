@@ -1,0 +1,15 @@
+# Builds index.html: inlines the fonts, the tuned piano and the MIDI songs into template.html,
+# so the page is one file that works offline.
+import base64, json, pathlib
+root = pathlib.Path(__file__).parent.parent
+b64 = lambda p: base64.b64encode(p.read_bytes()).decode()
+folder = lambda name, ext: json.dumps({f.stem: b64(f) for f in sorted((root / name).glob(ext))}, separators=(',', ':'))
+page = (root / 'src/template.html').read_text()
+page = page.replace('{{STIX_REGULAR}}', b64(root / 'fonts/stix-two-text-latin-400-normal.woff2'))
+page = page.replace('{{STIX_ITALIC}}', b64(root / 'fonts/stix-two-text-latin-400-italic.woff2'))
+page = page.replace('{{NOTO_REGULAR}}', b64(root / 'fonts/noto-sans-latin-400-normal.woff2'))
+page = page.replace('{{PIANO}}', folder('piano', '*.mp3'))
+page = page.replace('{{MIDI_SONGS}}', folder('songs', '*.mid'))
+assert '{{' not in page
+(root / 'index.html').write_text(page)
+print('index.html', round(len(page) / 1024), 'KB')
