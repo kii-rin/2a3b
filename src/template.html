@@ -541,6 +541,19 @@ function paintFrame(frame,layer,shape,s,t){
   ctx.fillStyle=GRAPH.text; ctx.textAlign='left';
   for(const [str,style] of parts){ ctx.font=`${style}${size} ${css('--math')}`; ctx.fillText(str,x,yc); x+=ctx.measureText(str).width; }
 }
+// Safari hands over the AAC description wrapped in a whole MP4 descriptor (ES_Descriptor). The file needs only
+// the 2 bytes inside it (AudioSpecificConfig), or players can't tell the sound's format and stay silent.
+function plainAac(meta){
+  const d=meta?.decoderConfig?.description; if(!d) return meta;
+  const bytes=new Uint8Array(ArrayBuffer.isView(d)?d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength):d);
+  let p=0; const size=()=>{ let n=0, b; do{ b=bytes[p++]; n=n<<7|b&127; }while(b&128); return n; };
+  if(bytes[p++]!==0x03) return meta;                     // already plain
+  size(); p+=2; const flags=bytes[p++];                  // ES_Descriptor: id, flags (and what they switch on)
+  if(flags&128) p+=2; if(flags&64) p+=1+bytes[p]; if(flags&32) p+=2;
+  if(bytes[p++]!==0x04) return meta; size(); p+=13;      // DecoderConfigDescriptor: type, buffer, bitrates
+  if(bytes[p++]!==0x05) return meta; const n=size();     // DecoderSpecificInfo: the 2 bytes we want
+  return {...meta,decoderConfig:{...meta.decoderConfig,description:bytes.slice(p,p+n)}};
+}
 async function supported(list,kind,config){
   for(const c of list) if((await kind.isConfigSupported({...config,codec:c.codec}).catch(()=>({}))).supported) return c;
   return null;
@@ -562,7 +575,7 @@ async function exportVideo(key){
     audio:{codec:aCodec.mux,numberOfChannels:2,sampleRate:EXPORT.sampleRate}});
   let failure=null; const fail=e=>failure=e;
   const vEnc=new VideoEncoder({output:(chunk,meta)=>muxer.addVideoChunk(chunk,meta),error:fail});
-  const aEnc=new AudioEncoder({output:(chunk,meta)=>muxer.addAudioChunk(chunk,meta),error:fail});
+  const aEnc=new AudioEncoder({output:(chunk,meta)=>muxer.addAudioChunk(chunk,plainAac(meta)),error:fail});
   vEnc.configure({...vConfig,codec:vCodec.codec}); aEnc.configure({...aConfig,codec:aCodec.codec});
 
   const pcm=[0,1].map(c=>sound.buffer.getChannelData(c)), block=EXPORT.sampleRate;   // 1 s at a time
