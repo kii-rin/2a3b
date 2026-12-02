@@ -2507,11 +2507,11 @@ async function exportVideo(key,s,label=''){
   muxer.finalize();
   return {blob:new Blob([muxer.target.buffer],{type:'video/mp4'}),studio:sound.studio};
 }
-const videoName=(name,key)=>`${name} - 2a3b ${key} 4K.mp4`;
+const videoName=(name,key)=>`${name} - ${key}.mp4`;
 async function exportWav(){
   const s=song(); exportProgress('Rendering the sound…');
   const sound=await renderSound(s,s.len+EXPORT.tail);
-  save(wav(sound.buffer),`${s.name} - 2a3b.wav`);
+  save(wav(sound.buffer),`${s.name}.wav`);
   return sound.studio;
 }
 let watching=false;                          // exporting a folder: the button stops watching it
