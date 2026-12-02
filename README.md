@@ -38,6 +38,9 @@ Save any song as a 4K video, 16:9 or 9:16, or as a lossless WAV. Every frame is 
 is computed, so nothing is dropped. The sound uses the full studio piano. Works in Chrome, Edge or Safari
 on a computer.
 
+**Folder…** (Chrome or Edge) exports every MIDI file in a folder as both videos, saved next to each file,
+and keeps watching the folder for new ones while the page is open.
+
 Export from the [website](https://kii-rin.github.io/2a3b/) for the studio piano. A downloaded `index.html`
 exports with the built-in piano, since a page opened from your computer can't load the studio files.
 

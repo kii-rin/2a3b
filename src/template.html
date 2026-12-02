@@ -71,6 +71,7 @@ h2{margin:18px 0 10px;text-align:center;font-size:var(--size);font-weight:400;co
     <button class="chip" data-shape="16x9">4K video · 16:9</button>
     <button class="chip" data-shape="9x16">4K video · 9:16</button>
     <button class="chip" data-shape="wav">Audio · WAV</button>
+    <button class="chip" data-shape="folder">Folder…</button>
   </div>
   <p class="status" id="exportStatus" role="status"></p>
 </main>
@@ -560,9 +561,10 @@ async function supported(list,kind,config){
   for(const c of list) if((await kind.isConfigSupported({...config,codec:c.codec}).catch(()=>({}))).supported) return c;
   return null;
 }
-async function exportVideo(key){
+// song s as a 4K video → {blob, studio}, or nothing if cancelled; `label` goes in front of the progress
+async function exportVideo(key,s,label=''){
   if(!window.VideoEncoder||!window.AudioEncoder) throw Error('Video export needs Chrome, Edge or Safari on a computer.');
-  const shape=EXPORT.shapes[key], s=song(), k=EXPORT.scale, fps=EXPORT.fps, seconds=s.len+EXPORT.tail;
+  const shape=EXPORT.shapes[key], k=EXPORT.scale, fps=EXPORT.fps, seconds=s.len+EXPORT.tail;
   const frame=Object.assign(document.createElement('canvas'),{width:shape.w*k,height:shape.h*k});
   const layer=Object.assign(document.createElement('canvas'),{width:shape.gw*k,height:shape.gh*k});
   const vConfig={width:frame.width,height:frame.height,bitrate:EXPORT.videoBitrate,framerate:fps};
@@ -570,7 +572,7 @@ async function exportVideo(key){
   const vCodec=await supported(VIDEO_CODECS,VideoEncoder,vConfig), aCodec=await supported(AUDIO_CODECS,AudioEncoder,aConfig);
   if(!vCodec||!aCodec) throw Error('This browser can’t encode 4K video. Try Chrome or Edge on a computer.');
 
-  exportProgress('Rendering the sound…');
+  exportProgress(label+'Rendering the sound…',true);
   const sound=await renderSound(s,seconds);
   const muxer=new Mp4Muxer.Muxer({target:new Mp4Muxer.ArrayBufferTarget(),fastStart:'in-memory',
     video:{codec:vCodec.mux,width:frame.width,height:frame.height,frameRate:fps},
@@ -594,31 +596,70 @@ async function exportVideo(key){
     const vf=new VideoFrame(frame,{timestamp:Math.round(i*1e6/fps),duration:Math.round(1e6/fps)});
     vEnc.encode(vf,{keyFrame:i%(2*fps)===0}); vf.close();
     while(vEnc.encodeQueueSize>4) await new Promise(r=>vEnc.addEventListener('dequeue',r,{once:true}));
-    if(i%fps===0) exportProgress(`Rendering ${key.replace('x',':')} video… ${Math.floor(i/frames*100)}%`,true);
+    if(i%fps===0) exportProgress(`${label}${key.replace('x',':')} video… ${Math.floor(i/frames*100)}%`,true);
   }
   if(cancelled){ vEnc.close(); aEnc.close(); return; }
   await vEnc.flush(); await aEnc.flush(); if(failure) throw failure;
   muxer.finalize();
-  save(new Blob([muxer.target.buffer],{type:'video/mp4'}),`${s.name} - 2a3b ${key} 4K.mp4`);
-  return sound.studio;
+  return {blob:new Blob([muxer.target.buffer],{type:'video/mp4'}),studio:sound.studio};
 }
+const videoName=(name,key)=>`${name} - 2a3b ${key} 4K.mp4`;
 async function exportWav(){
   const s=song(); exportProgress('Rendering the sound…');
   const sound=await renderSound(s,s.len+EXPORT.tail);
   save(wav(sound.buffer),`${s.name} - 2a3b.wav`);
   return sound.studio;
 }
-function exportProgress(msg,canCancel){
+let watching=false;                          // exporting a folder: the button stops watching it
+function exportProgress(msg,canStop,stopLabel=watching?'Stop':'Cancel'){
   $('exportStatus').textContent=msg;
-  if(canCancel){ const b=Object.assign(document.createElement('button'),{className:'chip',textContent:'Cancel'}); b.onclick=()=>cancelled=true; $('exportStatus').append(b); }
+  if(canStop){ const b=Object.assign(document.createElement('button'),{className:'chip',textContent:stopLabel}); b.onclick=()=>cancelled=true; $('exportStatus').append(b); }
 }
-async function startExport(key){
+const finished=studio=>studio?'Done.':'Done. Offline, so this used the built-in piano; export from the website for the studio piano.';
+
+// Folder export (Chrome and Edge): every MIDI file in a folder, as both videos saved next to it. While the
+// page stays open it keeps checking the folder, so MIDI files dropped in later are exported too.
+// A MIDI whose two videos are already there is skipped, so stopping and starting again redoes nothing.
+async function watchFolder(folder){
+  const failed=new Map(); watching=true;            // MIDI files that couldn't be read: name → why
+  while(!cancelled){
+    const files=new Map(); for await(const [name,handle] of folder.entries()) if(handle.kind==='file') files.set(name,handle);
+    const todo=[];
+    for(const name of [...files.keys()].filter(n=>/\.midi?$/i.test(n)).sort()){
+      const stem=name.replace(/\.midi?$/i,''), midi=await files.get(name).getFile();
+      const id=`${name}:${midi.size}:${midi.lastModified}`;   // a changed file gets another try
+      if(failed.get(name)?.id===id||Object.keys(EXPORT.shapes).every(key=>files.has(videoName(stem,key)))) continue;
+      todo.push({stem,midi,id,name});
+    }
+    for(const [n,{stem,midi,id,name}] of todo.entries()){
+      const label=`${stem} · ${n+1} of ${todo.length} · `;
+      try{
+        const s=songFromMidi(stem.replace(/[_-]+/g,' ').slice(0,60),readMidi(await midi.arrayBuffer()));
+        for(const key of Object.keys(EXPORT.shapes)){
+          if(files.has(videoName(stem,key))) continue;
+          const video=await exportVideo(key,s,label); if(!video){ watching=false; return; }   // stopped
+          const out=await (await folder.getFileHandle(videoName(stem,key),{create:true})).createWritable();
+          await out.write(video.blob); await out.close();
+        }
+        failed.delete(name);
+      }catch(err){ failed.set(name,{id,why:(err.message||'could not export').replace(/\.$/,'')}); }
+    }
+    const skipped=[...failed].map(([name,{why}])=>` ${name}: ${why}`).join(';');
+    exportProgress(`Watching “${folder.name}” for new MIDI files…${skipped?` Skipped${skipped}.`:''}`,true);
+    for(let i=0;i<20&&!cancelled;i++) await new Promise(r=>setTimeout(r,250));   // look again in 5 s
+  }
+  watching=false;
+}
+async function startExport(key,folder){
   pause(); draw(); cancelled=false;
   const chips=$('export').querySelectorAll('button'); chips.forEach(b=>b.disabled=true);
   try{
     await document.fonts?.ready;
-    const studioUsed=key==='wav'?await exportWav():await exportVideo(key);
-    exportProgress(cancelled?'Cancelled.':studioUsed?'Done.':'Done. Offline, so this used the built-in piano; export from the website for the studio piano.');
+    if(key==='folder'){ await watchFolder(folder); exportProgress('Stopped watching the folder.'); }
+    else if(key==='wav') exportProgress(finished(await exportWav()));
+    else{ const s=song(), video=await exportVideo(key,s);
+      if(video) save(video.blob,videoName(s.name,key));
+      exportProgress(video?finished(video.studio):'Cancelled.'); }
   }catch(err){ exportProgress(err.message||'Export failed.'); }
   chips.forEach(b=>b.disabled=false);
 }
@@ -653,7 +694,13 @@ async function loadFile(e){
 $('play').addEventListener('click',()=>{ if(playing){ pause(); draw(); } else play(); });
 $('prev').addEventListener('click',()=>choose(current-1));
 $('next').addEventListener('click',()=>choose(current+1));
-$('export').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) startExport(b.dataset.shape); });
+$('export').addEventListener('click',async e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  if(b.dataset.shape!=='folder') return startExport(b.dataset.shape);
+  if(!window.showDirectoryPicker) return exportProgress('Folder export needs Chrome or Edge on a computer.');
+  const folder=await showDirectoryPicker({mode:'readwrite'}).catch(()=>null);   // straight from the click
+  if(folder) startExport('folder',folder);
+});
 $('songs').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) choose(+b.dataset.i); });
 $('seek').addEventListener('input',e=>whilePaused(()=>{ offset=e.target.value/1000*song().len; }));
 addEventListener('keydown',e=>{
