@@ -32,6 +32,8 @@ from 750 nm to 380 nm. Each note takes the same relative position in light as it
 measured on a log scale like the graph. Low notes are red and high notes are violet.
 A note always gets the same color, in every song.
 
+The ⛶ button in the graph's corner plays it full screen: click to play or pause, Esc to leave.
+
 ## Export
 
 **This song** saves it as two 4K videos, 16:9 and 9:16. Every frame is drawn and every sample is

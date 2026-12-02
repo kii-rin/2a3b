@@ -32,6 +32,15 @@ button:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-
 .graph{position:relative;height:clamp(300px,52vw,500px)}
 .graph canvas{position:absolute;inset:0;width:100%;height:100%}
 .caption{margin:6px 0 0;text-align:center;font:var(--math-size)/1.3 var(--math);color:var(--graph-text);overflow-wrap:anywhere}
+/* full screen: just the graph and its caption, centered; click to play or pause, Esc to leave */
+.stage{position:relative}
+.full{position:absolute;top:0;right:0;z-index:1;display:grid;place-items:center;width:36px;height:36px;border-radius:8px;background:none;opacity:.45}
+.full:hover,.full:focus-visible{opacity:1}
+.full svg{width:20px;height:20px;fill:var(--ink)}
+.stage:fullscreen{display:flex;flex-direction:column;justify-content:center;padding:4vh 6vw;background:var(--bg);cursor:pointer}
+.stage:fullscreen .graph{height:min(80vh,52vw)}
+.stage:-webkit-full-screen{display:flex;flex-direction:column;justify-content:center;padding:4vh 6vw;background:var(--bg);cursor:pointer}
+.stage:-webkit-full-screen .graph{height:min(80vh,52vw)}
 
 .seek{display:flex;align-items:center;gap:12px;max-width:640px;margin:18px auto 0;color:var(--muted);font-variant-numeric:tabular-nums}
 .seek input{flex:1;height:28px;accent-color:var(--accent)}
@@ -55,8 +64,11 @@ h2{margin:18px 0 10px;text-align:center;font-size:var(--size);font-weight:400;co
 </head>
 <body>
 <main>
-  <div class="graph"><canvas id="graph" aria-label="Each part of the song: its note's frequency over time"></canvas></div>
-  <p class="caption"><i>f</i>(<i>t</i>) = <span id="title"></span></p>
+  <div class="stage" id="stage">
+    <button class="full" id="full" aria-label="Full screen"><svg viewBox="0 0 24 24" id="fullIcon"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></svg></button>
+    <div class="graph"><canvas id="graph" aria-label="Each part of the song: its note's frequency over time"></canvas></div>
+    <p class="caption"><i>f</i>(<i>t</i>) = <span id="title"></span></p>
+  </div>
   <div class="seek"><span id="timeNow">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="Song position"><span id="timeTotal">0:00</span></div>
   <div class="controls">
     <button class="round" id="prev" aria-label="Previous song"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
@@ -2592,6 +2604,19 @@ $('export').addEventListener('click',async e=>{
 });
 $('songs').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) choose(+b.dataset.i); });
 $('seek').addEventListener('input',e=>whilePaused(()=>{ offset=e.target.value/1000*song().len; }));
+// full screen (Safari still uses the webkit names)
+const fullElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
+$('full').addEventListener('click',e=>{
+  e.stopPropagation(); const stage=$('stage');
+  if(fullElement()) (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+  else (stage.requestFullscreen||stage.webkitRequestFullscreen).call(stage);
+});
+for(const name of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(name,()=>{
+  const on=!!fullElement();
+  $('full').setAttribute('aria-label',on?'Leave full screen':'Full screen');
+  $('fullIcon').innerHTML=on?'<path d="M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z"/>':'<path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/>';
+});
+$('stage').addEventListener('click',()=>{ if(fullElement()) $('play').click(); });   // in full screen: click to play or pause
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT') return;
   if(e.key==='ArrowLeft') choose(current-1);
