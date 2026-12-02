@@ -34,8 +34,8 @@ A note always gets the same color, in every song.
 
 ## Export
 
-Save any song as a 4K video, 16:9 or 9:16, or as a lossless WAV. Every frame is drawn and every sample
-is computed, so nothing is dropped. The sound uses the full studio piano. Works in Chrome, Edge or Safari
+**This song** saves it as two 4K videos, 16:9 and 9:16. Every frame is drawn and every sample is
+computed, so nothing is dropped. The sound uses the full studio piano. Works in Chrome, Edge or Safari
 on a computer.
 
 **Folder…** (Chrome or Edge) exports every MIDI file in a folder as both videos, saved next to each file,

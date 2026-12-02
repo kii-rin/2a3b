@@ -68,9 +68,7 @@ h2{margin:18px 0 10px;text-align:center;font-size:var(--size);font-weight:400;co
   <div class="chips" id="songs"></div>
   <h2>Export</h2>
   <div class="chips" id="export">
-    <button class="chip" data-shape="16x9">4K video · 16:9</button>
-    <button class="chip" data-shape="9x16">4K video · 9:16</button>
-    <button class="chip" data-shape="wav">Audio · WAV</button>
+    <button class="chip" data-shape="song">This song</button>
     <button class="chip" data-shape="folder">Folder…</button>
   </div>
   <p class="status" id="exportStatus" role="status"></p>
@@ -2382,7 +2380,7 @@ function draw(){
 }
 
 // ============================================================================================
-// Export: the current song as a 4K video (16:9 or 9:16) or a lossless WAV. Nothing is recorded live:
+// Export: a song as two 4K videos, 16:9 and 9:16. Nothing is recorded live:
 // every frame is drawn and every sample computed, so nothing is dropped or rounded. The sound uses
 // the studio piano (lossless, retuned the same way) from piano-hq/, or the built-in one when offline.
 // ============================================================================================
@@ -2406,27 +2404,16 @@ async function studioPiano(){                // lossless files: from this page (
   })).catch(()=>null);
   return studio;
 }
+let lastSound=null;                          // the last song's sound: both videos of a song share it
 async function renderSound(s,seconds){       // the whole song, sample by sample → AudioBuffer
+  if(lastSound?.s===s&&lastSound.seconds===seconds) return lastSound.sound;
   const ctx=new OfflineAudioContext(2,Math.ceil(seconds*EXPORT.sampleRate),EXPORT.sampleRate);
   const files=await studioPiano();
   const bank=await decodePiano(ctx,files?files.map(([n,d])=>[n,d.slice(0)]):Object.entries(PIANO).map(([n,b64])=>[n,fromBase64(b64)]));
   const dest=outputTo(ctx);
   for(const n of s.notes) playNote(n.m,n.t,n.d,n.v,ctx,dest,bank);
-  return {buffer:await ctx.startRendering(), studio:!!files};
-}
-function wav(buffer){                        // 24-bit PCM
-  const ch=buffer.numberOfChannels, n=buffer.length, bytes=n*ch*3, view=new DataView(new ArrayBuffer(44+bytes));
-  const text=(o,str)=>[...str].forEach((c,i)=>view.setUint8(o+i,c.charCodeAt(0)));
-  text(0,'RIFF'); view.setUint32(4,36+bytes,true); text(8,'WAVEfmt '); view.setUint32(16,16,true);
-  view.setUint16(20,1,true); view.setUint16(22,ch,true); view.setUint32(24,buffer.sampleRate,true);
-  view.setUint32(28,buffer.sampleRate*ch*3,true); view.setUint16(32,ch*3,true); view.setUint16(34,24,true);
-  text(36,'data'); view.setUint32(40,bytes,true);
-  const data=[...Array(ch)].map((_,c)=>buffer.getChannelData(c));
-  for(let i=0,o=44;i<n;i++) for(let c=0;c<ch;c++,o+=3){
-    const v=Math.round(Math.max(-1,Math.min(1,data[c][i]))*8388607);
-    view.setUint8(o,v&255); view.setUint8(o+1,(v>>8)&255); view.setUint8(o+2,(v>>16)&255);
-  }
-  return new Blob([view],{type:'audio/wav'});
+  const sound={buffer:await ctx.startRendering(), studio:!!files};
+  lastSound={s,seconds,sound}; return sound;
 }
 function save(blob,name){
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
@@ -2508,12 +2495,6 @@ async function exportVideo(key,s,label=''){
   return {blob:new Blob([muxer.target.buffer],{type:'video/mp4'}),studio:sound.studio};
 }
 const videoName=(name,key)=>`${name} - ${key}.mp4`;
-async function exportWav(){
-  const s=song(); exportProgress('Rendering the sound…');
-  const sound=await renderSound(s,s.len+EXPORT.tail);
-  save(wav(sound.buffer),`${s.name}.wav`);
-  return sound.studio;
-}
 let watching=false;                          // exporting a folder: the button stops watching it
 function exportProgress(msg,canStop,stopLabel=watching?'Stop':'Cancel'){
   $('exportStatus').textContent=msg;
@@ -2560,10 +2541,14 @@ async function startExport(key,folder){
   try{
     await document.fonts?.ready;
     if(key==='folder'){ await watchFolder(folder); exportProgress('Stopped watching the folder.'); }
-    else if(key==='wav') exportProgress(finished(await exportWav()));
-    else{ const s=song(), video=await exportVideo(key,s);
-      if(video) save(video.blob,videoName(s.name,key));
-      exportProgress(video?finished(video.studio):'Cancelled.'); }
+    else{                                     // this song, both shapes
+      const s=song(); let studio=true;
+      for(const shape of Object.keys(EXPORT.shapes)){
+        const video=await exportVideo(shape,s,`${s.name} · `); if(!video) break;
+        save(video.blob,videoName(s.name,shape)); studio&&=video.studio;
+      }
+      exportProgress(cancelled?'Cancelled.':finished(studio));
+    }
   }catch(err){ exportProgress(err.message||'Export failed.'); }
   chips.forEach(b=>b.disabled=false);
 }
