@@ -1,0 +1,59 @@
+# Uploading to YouTube from the command line
+
+`tools/youtube.py` uploads exported videos (`Title - 16x9.mp4`, `Title - 9x16.mp4`) with a title,
+description and tags, and remembers what it uploaded so nothing goes up twice. It runs on your own
+computer, signed in to your channel.
+
+## One-time setup (about 10 minutes)
+
+1. Go to **console.cloud.google.com** and create a project, for example "2a3b".
+2. **APIs & Services → Library:** find **YouTube Data API v3** and click **Enable**.
+3. **Google Auth Platform** (also called "OAuth consent screen"):
+   - App name: `2a3b`. User support email and contact email: yours.
+   - Audience: **External**.
+   - Under **Test users**, add the Google account that owns your YouTube channel.
+4. **Clients → Create client:** application type **Desktop app**, then **Create**.
+   Download the JSON file and save it as `~/.2a3b/client_secret.json`. Keep it private: it's a key to
+   your project, so never put it in the repo.
+5. Install the libraries:
+   ```
+   pip3 install google-api-python-client google-auth-oauthlib
+   ```
+6. Sign in once:
+   ```
+   python3 tools/youtube.py setup
+   ```
+   A browser opens. Choose your channel's account. Google warns that it **hasn't verified this app**;
+   that's expected for your own project, so click **Continue**, then allow access. The tool prints your
+   channel's name when it's done.
+
+Google signs you out of apps in **Testing** after 7 days. To avoid signing in again every week, open
+**Google Auth Platform → Audience** and click **Publish app**. That doesn't make anything public; it only
+keeps your sign-in working.
+
+## Using it
+
+```
+python3 tools/youtube.py list ~/Videos/2a3b                  what's in the folder, and what's already uploaded
+python3 tools/youtube.py upload ~/Videos/2a3b stones          both videos of Stones
+python3 tools/youtube.py upload ~/Videos/2a3b elise --shape 9x16
+python3 tools/youtube.py upload ~/Videos/2a3b --all           everything not uploaded yet
+python3 tools/youtube.py upload ~/Videos/2a3b --all --dry-run  show what would happen, upload nothing
+```
+
+- A song name can be part of the title, ignoring case ("elise" finds "Für Elise").
+- A 9:16 video under 3 minutes becomes a YouTube Short automatically.
+- Uploads are recorded in `.youtube.json` inside the folder.
+
+## Title, description and tags
+
+They come from `~/.2a3b/youtube.json`, which the tool creates with defaults the first time. Edit it to
+change them; `{title}` becomes the song's title.
+
+## Why videos arrive private
+
+YouTube keeps every video uploaded through an unverified API project **private** until the project
+passes YouTube's audit. Open each video in YouTube Studio and set it to **Public**. To lift this, apply
+for the audit in the Google Cloud console.
+
+Each upload also uses 1,600 units of the project's free daily API quota, so it suits a few uploads a day.

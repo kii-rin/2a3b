@@ -47,6 +47,8 @@ and keeps watching the folder for new ones while the page is open.
 Export from the [website](https://kii-rin.github.io/2a3b/) for the studio piano. A downloaded `index.html`
 exports with the built-in piano, since a page opened from your computer can't load the studio files.
 
+To upload exports to YouTube from the command line, see [docs/youtube-upload.md](docs/youtube-upload.md).
+
 ## Build
 
 ```
