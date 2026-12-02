@@ -2624,7 +2624,7 @@ $('full').addEventListener('click',e=>{
   else showFull(true);
 });
 for(const name of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(name,()=>showFull(!!fullElement()));
-$('stage').addEventListener('click',()=>{ if(isFull()) $('play').click(); });   // in full screen: tap to play or pause
+$('stage').addEventListener('click',()=>{ if(isFull()&&!playing) play(); });   // in full screen: tap to play (never pauses)
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT') return;
   if(e.key==='Escape'&&isFull()&&!fullElement()) showFull(false);

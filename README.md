@@ -33,7 +33,7 @@ measured on a log scale like the graph. Low notes are red and high notes are vio
 A note always gets the same color, in every song.
 
 The ⛶ button in the graph's corner plays it full screen, like the videos: tall on a phone held upright,
-wide otherwise. Tap to play or pause.
+wide otherwise. Tap to play.
 
 ## Export
 
