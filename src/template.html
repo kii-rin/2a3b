@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>2ᵃ·3ᵇ</title>
 <style>
 /* Music drawn as math: each part of a song is a step function f(t) whose height is the note's frequency.
@@ -37,10 +37,13 @@ button:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-
 .full{position:absolute;top:0;right:0;z-index:1;display:grid;place-items:center;width:36px;height:36px;border-radius:8px;background:none;opacity:.45}
 .full:hover,.full:focus-visible{opacity:1}
 .full svg{width:20px;height:20px;fill:var(--ink)}
-.stage:fullscreen{display:flex;flex-direction:column;justify-content:center;padding:4vh 6vw;background:var(--bg);cursor:pointer}
-.stage:fullscreen .graph{height:min(80vh,52vw)}
-.stage:-webkit-full-screen{display:flex;flex-direction:column;justify-content:center;padding:4vh 6vw;background:var(--bg);cursor:pointer}
-.stage:-webkit-full-screen .graph{height:min(80vh,52vw)}
+.stage.is-full{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:center;
+  padding:max(4vh,env(safe-area-inset-top)) max(5vw,env(safe-area-inset-right)) max(4vh,env(safe-area-inset-bottom)) max(5vw,env(safe-area-inset-left));
+  background:var(--bg);cursor:pointer}
+.stage.is-full .graph{height:min(80vh,52vw)}                             /* wide, like the 16:9 video */
+@media (orientation:portrait){ .stage.is-full .graph{height:min(72vh,112vw)} }   /* tall, like the 9:16 video */
+.stage.is-full .full{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
+body:has(.is-full){overflow:hidden}
 
 .seek{display:flex;align-items:center;gap:12px;max-width:640px;margin:18px auto 0;color:var(--muted);font-variant-numeric:tabular-nums}
 .seek input{flex:1;height:28px;accent-color:var(--accent)}
@@ -700,21 +703,27 @@ $('export').addEventListener('click',async e=>{
 });
 $('songs').addEventListener('click',e=>{ const b=e.target.closest('button'); if(b) choose(+b.dataset.i); });
 $('seek').addEventListener('input',e=>whilePaused(()=>{ offset=e.target.value/1000*song().len; }));
-// full screen (Safari still uses the webkit names)
+// full screen: the real thing where the browser allows it (Safari uses the webkit names), and on iPhone,
+// which only lets videos go full screen, the graph simply fills the page
 const fullElement=()=>document.fullscreenElement||document.webkitFullscreenElement;
-$('full').addEventListener('click',e=>{
-  e.stopPropagation(); const stage=$('stage');
-  if(fullElement()) (document.exitFullscreen||document.webkitExitFullscreen).call(document);
-  else (stage.requestFullscreen||stage.webkitRequestFullscreen).call(stage);
-});
-for(const name of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(name,()=>{
-  const on=!!fullElement();
+const isFull=()=>$('stage').classList.contains('is-full');
+function showFull(on){
+  $('stage').classList.toggle('is-full',on);
   $('full').setAttribute('aria-label',on?'Leave full screen':'Full screen');
   $('fullIcon').innerHTML=on?'<path d="M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z"/>':'<path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/>';
+}
+$('full').addEventListener('click',e=>{
+  e.stopPropagation(); const stage=$('stage'), enter=stage.requestFullscreen||stage.webkitRequestFullscreen;
+  if(fullElement()) (document.exitFullscreen||document.webkitExitFullscreen).call(document);
+  else if(isFull()) showFull(false);
+  else if(enter) Promise.resolve(enter.call(stage)).catch(()=>showFull(true));
+  else showFull(true);
 });
-$('stage').addEventListener('click',()=>{ if(fullElement()) $('play').click(); });   // in full screen: click to play or pause
+for(const name of ['fullscreenchange','webkitfullscreenchange']) document.addEventListener(name,()=>showFull(!!fullElement()));
+$('stage').addEventListener('click',()=>{ if(isFull()) $('play').click(); });   // in full screen: tap to play or pause
 addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT') return;
+  if(e.key==='Escape'&&isFull()&&!fullElement()) showFull(false);
   if(e.key==='ArrowLeft') choose(current-1);
   if(e.key==='ArrowRight') choose(current+1);
   if(e.key===' '){ e.preventDefault(); $('play').click(); }
