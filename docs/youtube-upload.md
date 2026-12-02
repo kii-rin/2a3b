@@ -58,3 +58,29 @@ for the audit in the Google Cloud console.
 
 Google allows 100 uploads a day per project by default. If a limit is ever reached, the tool stops and
 says so; run the same command the next day and it continues where it left off.
+
+---
+
+# From Google Drive, with no computer (simplest)
+
+`tools/youtube-from-drive.gs` runs inside your Google account. Every 15 minutes it uploads new exports
+from a Drive folder to YouTube, private, titled from the file name. Nothing to install.
+
+1. In Google Drive, make a folder named **2a3b YouTube**.
+   Tip: with **Google Drive for desktop**, that folder also appears on your computer, so you can pick it
+   in the app's **Folder…** export and videos go straight to Drive.
+2. Open **script.google.com** and click **New project**. Name it "2a3b uploader".
+3. Delete the sample code, and paste in all of `tools/youtube-from-drive.gs`. Click **Save**.
+4. On the left, next to **Services**, click **+**. Add **YouTube Data API v3**, then click **+** again
+   and add **Drive API**.
+5. At the top, choose the function **start** and click **Run**. Google asks for permission:
+   - choose the Google account that owns your YouTube channel;
+   - "Google hasn't verified this app" is expected for your own script: click **Advanced**, then
+     **Go to 2a3b uploader**;
+   - click **Allow**.
+
+That's it. It uploads what's in the folder now, and checks again every 15 minutes. To see what it did,
+open **Executions** on the left: each upload is listed with its YouTube link.
+
+To change the title, description or tags, edit the lines at the top of the script and click **Save**.
+To stop it, open **Triggers** (the clock icon) and delete the trigger.
