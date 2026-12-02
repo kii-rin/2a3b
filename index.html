@@ -2522,7 +2522,7 @@ async function startExport(key){
   try{
     await document.fonts?.ready;
     const studioUsed=key==='wav'?await exportWav():await exportVideo(key);
-    exportProgress(cancelled?'Cancelled.':studioUsed?'Done.':'Done, with the built-in piano (the studio piano needs the online version).');
+    exportProgress(cancelled?'Cancelled.':studioUsed?'Done.':'Done. Offline, so this used the built-in piano; export from the website for the studio piano.');
   }catch(err){ exportProgress(err.message||'Export failed.'); }
   chips.forEach(b=>b.disabled=false);
 }

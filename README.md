@@ -38,8 +38,8 @@ Save any song as a 4K video, 16:9 or 9:16, or as a lossless WAV. Every frame is 
 is computed, so nothing is dropped. The sound uses the full studio piano. Works in Chrome, Edge or Safari
 on a computer.
 
-For the studio piano offline too, download **2a3b-studio.html** (about 60 MB) from
-[Releases](https://github.com/kii-rin/2a3b/releases) and open it.
+Export from the [website](https://kii-rin.github.io/2a3b/) for the studio piano. A downloaded `index.html`
+exports with the built-in piano, since a page opened from your computer can't load the studio files.
 
 ## Build
 
