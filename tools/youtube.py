@@ -118,7 +118,7 @@ def upload(args):
     record_path, done = record(folder)
     todo = [(t, s, found[t][s]) for t in titles for s in shapes if s in found[t] and found[t][s].name not in done]
     skipped = [found[t][s].name for t in titles for s in shapes if s in found[t] and found[t][s].name in done]
-    missing = [f'{t} - {s}.mp4' for t in titles for s in shapes if s not in found[t]]
+    missing = [] if args.all else [f'{t} - {s}.mp4' for t in titles for s in shapes if s not in found[t]]
     for name in skipped: print(f'Already on YouTube: {name} → {done[name]["url"]}')
     for name in missing: print(f'Not in the folder: {name}')
     if not todo: return print('Nothing to upload.')
@@ -137,9 +137,16 @@ def upload(args):
                                      media_body=MediaFileUpload(str(path), mimetype='video/mp4', chunksize=8 << 20, resumable=True))
         print(f'Uploading {path.name} ({size:.0f} MB)…', flush=True)
         response = None
-        while response is None:
-            status, response = request.next_chunk()
-            if status: print(f'  {int(status.progress() * 100)}%', flush=True)
+        try:
+            while response is None:
+                status, response = request.next_chunk()
+                if status: print(f'  {int(status.progress() * 100)}%', flush=True)
+        except Exception as err:                       # a daily limit stops the run; the rest go next time
+            if 'quota' in str(err).lower() or 'uploadLimitExceeded' in str(err):
+                left = len(todo) - todo.index((title, shape, path))
+                return print(f'YouTube\'s daily upload limit is reached. {left} video(s) left: run the same command '
+                             'again tomorrow (limits reset at midnight Pacific time).')
+            raise
         url = f'https://youtu.be/{response["id"]}'
         privacy = response['status']['privacyStatus']
         done[path.name] = {'id': response['id'], 'url': url, 'privacy': privacy,

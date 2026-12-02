@@ -56,4 +56,5 @@ YouTube keeps every video uploaded through an unverified API project **private**
 passes YouTube's audit. Open each video in YouTube Studio and set it to **Public**. To lift this, apply
 for the audit in the Google Cloud console.
 
-Each upload also uses 1,600 units of the project's free daily API quota, so it suits a few uploads a day.
+Google allows 100 uploads a day per project by default. If a limit is ever reached, the tool stops and
+says so; run the same command the next day and it continues where it left off.
