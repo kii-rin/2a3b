@@ -2260,12 +2260,20 @@ async function play(){
   if(offset>=song().len) offset=0;
   startedAt=audio.currentTime+.05-offset;
   nextNote=song().notes.findIndex(n=>n.t>=offset-.001); if(nextNote<0) nextNote=song().notes.length;
-  playing=true; setPlayIcon(); timer=setInterval(schedule,40); schedule(); requestAnimationFrame(frame);
+  playing=true; setPlayIcon(); timer=setInterval(schedule,40); schedule(); requestAnimationFrame(frame); stayAwake(true);
 }
 function pause(){
   if(playing) offset=now();
-  playing=false; clearInterval(timer); ringing.forEach(s=>{ try{ s.stop(); }catch(e){} }); ringing.clear(); setPlayIcon();
+  playing=false; clearInterval(timer); ringing.forEach(s=>{ try{ s.stop(); }catch(e){} }); ringing.clear(); setPlayIcon(); stayAwake(false);
 }
+// keep the screen on while a song plays (the browser drops this when the page is hidden: ask again on return)
+let awake=null;
+async function stayAwake(on){
+  if(!on){ awake?.release().catch(()=>{}); awake=null; return; }
+  if(!awake&&navigator.wakeLock) awake=await navigator.wakeLock.request('screen').catch(()=>null);
+  awake?.addEventListener('release',()=>awake=null,{once:true});
+}
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible'&&playing) stayAwake(true); });
 function whilePaused(change){ const was=playing; pause(); change(); if(was) play(); else draw(); }
 function frame(){ if(!playing) return; draw(); requestAnimationFrame(frame); }
 
