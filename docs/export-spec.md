@@ -22,36 +22,43 @@ The extra 2 s let the last notes fade out.
 
 ## 2. Frame layout
 
-Each frame is designed in **page units** and scaled **× 4** to 4K. All numbers below are page units unless
+Each frame is designed in **page units** and scaled **× k** to 4K. All numbers below are page units unless
 marked "4K px".
 
 | | 16:9 | 9:16 |
 |---|---|---|
-| Frame (w × h) | 960 × 540 | 540 × 960 |
-| Graph box (gw × gh) | 800 × 370 | 500 × 560 |
+| Frame (w × h) | 960 × 540 | 450 × 800 |
+| Scale k | 4 | 4.8 |
+| Graph box (gw × gh) | 800 × 370 | 350 × 448 |
+| Graph box position (x0, y0) | 80, 69 | 25, 80 |
 | Seconds in view (`view`) | 14 | 9 |
 
-- **Graph box position:** x0 = (w − gw) / 2, y0 = (h − gh − 32) / 2. So the graph plus the 32-unit caption
-  block is centered in the frame.
+- **16:9** is centered: x0 = (w − gw) / 2, y0 = (h − gh − 32) / 2, so the graph plus the 32-unit caption
+  block sits in the middle of the frame.
+- **9:16** is the same design 20% bigger (k 4.8 instead of 4), placed clear of YouTube Shorts' top icons,
+  right-side buttons and bottom title: everything is drawn between y 220 and 1332 and x 86 and 848 of a
+  1080 × 1920 video.
 - **Background:** the whole frame is `#070707`.
 - **Caption:** `f(t) = Title`. Font **STIX Two Text 400**, 17 units. **f** and **t** are italic, the rest
-  upright. Color `rgba(255,255,255,.5)`. Centered horizontally on the frame; its vertical middle sits at
-  y0 + gh + 19.
+  upright. Color `rgba(255,255,255,.5)`. Centered on the graph box (x0 + gw / 2); its vertical middle sits
+  at y0 + gh + 19. Titles are never shrunk.
+- In 4K px a position is (x0 + u) × k for a graph-box unit u. Frame sizes are rounded, the graph layer's
+  size rounded up.
 
 ### Resulting positions (4K px)
 
 | | 16:9 | 9:16 |
 |---|---|---|
-| Graph box | x 320–3520, y 276–1756 | x 80–2080, y 736–2976 |
-| Hz axis (vertical line) | x 576 | x 288 |
-| Time axis (horizontal line) | y 1596 | y 2816 |
-| Time drawn from → to | x 592 → 3288 | x 304 → 1848 |
-| "Now" dot (70% across, while scrolling) | x 2479 | x 1385 |
-| 32 / 256 / 2048 Hz | y 1485 / 1022 / 559 | y 2666 / 1878 / 1089 |
-| One octave | 154 px | 263 px |
-| Caption middle | y 1832 | y 3052 |
-| Axis numbers / caption text | 60 px / 68 px | 60 px / 68 px |
-| Line width / dot radius | 9.6 px / 18 px | 9.6 px / 18 px |
+| Graph box | x 320–3520, y 276–1756 | x 120–1800, y 384–2534 |
+| Hz axis (vertical line) | x 576 | x 370 |
+| Time axis (horizontal line) | y 1596 | y 2342 |
+| Time drawn from → to | x 592 → 3288 | x 389 → 1522 |
+| "Now" dot (70% across, while scrolling) | x 2479 | x 1182 |
+| 32 / 256 / 2048 Hz | y 1485 / 1022 / 559 | y 2190 / 1474 / 758 |
+| One octave | 154 px | 239 px |
+| Caption middle | y 1832 | y 2626 |
+| Axis numbers / caption text | 60 px / 68 px | 72 px / 82 px |
+| Line width / dot radius | 9.6 px / 18 px | 11.5 px / 21.6 px |
 
 ---
 

@@ -29,12 +29,8 @@ SCOPES = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googlea
 SHAPES = ('16x9', '9x16')
 DEFAULT_TEXTS = {
     'title': 'f(t) = {title}',
-    'description': (
-        '{title}, drawn as math and played on a piano in pure Pythagorean tuning: C = 256 Hz, A = 432 Hz, '
-        'and every note is 2ᵃ·3ᵇ Hz.\n\n'
-        'Each line is one part of the song. Time runs across, frequency goes up, and each note\'s color '
-        'comes from mapping the range of hearing onto the spectrum of light.\n\n'
-        'Try it with any MIDI file: https://kii-rin.github.io/2a3b/'),
+    'description': ('f(t) = {title}\n\nC = 256 Hz = 2⁸\nA = 432 Hz = 2⁴ · 3³\n\nf = 2ᵃ · 3ᵇ\n\n'
+                    'C  1\nG  3/2\nD  3²/2³\nA  3³/2⁴\nE  3⁴/2⁶\nB  3⁵/2⁷'),
     'tags': ['2a3b', 'Pythagorean tuning', '432 Hz', 'music visualization', 'math', 'piano'],
     'category': '10',              # Music
 }

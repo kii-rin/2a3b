@@ -48,7 +48,25 @@ python3 tools/youtube.py upload ~/Videos/2a3b --all --dry-run  show what would h
 ## Title, description and tags
 
 They come from `~/.2a3b/youtube.json`, which the tool creates with defaults the first time. Edit it to
-change them; `{title}` becomes the song's title.
+change them; `{title}` becomes the song's title. The default (the same in the Drive script):
+
+```
+Title:        f(t) = Title
+
+Description:  f(t) = Title
+
+              C = 256 Hz = 2⁸
+              A = 432 Hz = 2⁴ · 3³
+
+              f = 2ᵃ · 3ᵇ
+
+              C  1
+              G  3/2
+              D  3²/2³
+              A  3³/2⁴
+              E  3⁴/2⁶
+              B  3⁵/2⁷
+```
 
 ## Why videos arrive private
 
@@ -66,7 +84,7 @@ says so; run the same command the next day and it continues where it left off.
 `tools/youtube-from-drive.gs` runs inside your Google account. Every 15 minutes it uploads new exports
 from a Drive folder to YouTube, private, titled from the file name. Nothing to install.
 
-1. In Google Drive, make a folder named **2a3b YouTube**.
+1. In Google Drive, make a folder named **2a3b**.
    Tip: with **Google Drive for desktop**, that folder also appears on your computer, so you can pick it
    in the app's **Folder…** export and videos go straight to Drive.
 2. Open **script.google.com** and click **New project**. Name it "2a3b uploader".
@@ -81,6 +99,15 @@ from a Drive folder to YouTube, private, titled from the file name. Nothing to i
 
 That's it. It uploads what's in the folder now, and checks again every 15 minutes. To see what it did,
 open **Executions** on the left: each upload is listed with its YouTube link.
+
+Large videos can also arrive in pieces: `Title - 16x9.mp4.part01`, `.part02`, … plus a list
+`Title - 16x9.mp4.parts` (`{"parts": N, "size": bytes}`). The script waits until every piece is there,
+uploads them as one video, then moves the pieces to the trash.
+
+Before the first run, open **Project Settings** (the gear), tick **Show "appsscript.json" manifest file**,
+and set its `oauthScopes` to `youtube.upload`, `youtube`, `drive`, `script.external_request` and
+`script.scriptapp` (all under `https://www.googleapis.com/auth/`). Without them YouTube answers 403
+"insufficient authentication scopes".
 
 To change the title, description or tags, edit the lines at the top of the script and click **Save**.
 To stop it, open **Triggers** (the clock icon) and delete the trigger.
