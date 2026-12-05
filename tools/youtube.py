@@ -3,15 +3,14 @@
 
   python3 tools/youtube.py setup                    sign in to your channel (once)
   python3 tools/youtube.py list FOLDER              the videos in FOLDER, and which are already on YouTube
-  python3 tools/youtube.py upload FOLDER SONG...    upload those songs (both shapes unless --shape)
+  python3 tools/youtube.py upload FOLDER SONG...    upload those songs
   python3 tools/youtube.py upload FOLDER --all      upload everything not uploaded yet
 
 Options for upload:
-  --shape 16x9 | 9x16 | both     which videos (default both; 9:16 under 3 minutes becomes a Short)
   --privacy private | unlisted | public    (default private)
   --dry-run                      show what would be uploaded, upload nothing
 
-Videos are found by the export names "Title - 16x9.mp4" and "Title - 9x16.mp4". SONG matches a title
+Videos are found by the export name "Title - 16x9.mp4" (only 16:9: no Shorts). SONG matches a title
 ignoring case and can be part of it ("stones", "elise"). Every upload is recorded in FOLDER/.youtube.json,
 so nothing is uploaded twice.
 
@@ -26,7 +25,7 @@ import argparse, datetime, json, pathlib, re, sys
 HOME = pathlib.Path.home() / '.2a3b'
 SECRET, TOKEN, TEXTS = HOME / 'client_secret.json', HOME / 'youtube-token.json', HOME / 'youtube.json'
 SCOPES = ['https://www.googleapis.com/auth/youtube.upload', 'https://www.googleapis.com/auth/youtube.readonly']
-SHAPES = ('16x9', '9x16')
+SHAPES = ('16x9',)
 DEFAULT_TEXTS = {
     'title': 'f(t) = {title}',
     'description': ('f(t) = {title}\n\nC = 256 Hz = 2⁸\nA = 432 Hz = 2⁴ · 3³\n\nf = 2ᵃ · 3ᵇ\n\n'
@@ -48,7 +47,7 @@ def videos(folder):
     """{title: {shape: path}} for every export in the folder"""
     found = {}
     for f in sorted(folder.glob('*.mp4')):
-        m = re.fullmatch(r'(.+) - (16x9|9x16)\.mp4', f.name)
+        m = re.fullmatch(r'(.+) - (16x9)\.mp4', f.name)
         if m: found.setdefault(m[1], {})[m[2]] = f
     return found
 
@@ -89,7 +88,7 @@ def list_videos(args):
     folder = pathlib.Path(args.folder).expanduser()
     _, done = record(folder)
     found = videos(folder)
-    if not found: sys.exit(f'No exported videos ("Title - 16x9.mp4" / "Title - 9x16.mp4") in {folder}')
+    if not found: sys.exit(f'No exported videos ("Title - 16x9.mp4") in {folder}')
     for title, shapes in found.items():
         state = ', '.join(f'{s}: ' + (f"on YouTube ({done[p.name]['privacy']}) {done[p.name]['url']}" if p.name in done else 'not uploaded')
                           for s, p in shapes.items())
@@ -99,7 +98,7 @@ def list_videos(args):
 def upload(args):
     folder = pathlib.Path(args.folder).expanduser()
     found = videos(folder)
-    if not found: sys.exit(f'No exported videos ("Title - 16x9.mp4" / "Title - 9x16.mp4") in {folder}')
+    if not found: sys.exit(f'No exported videos ("Title - 16x9.mp4") in {folder}')
     if args.all: titles = list(found)
     else:
         if not args.songs: sys.exit('Name the songs to upload, or use --all.')
@@ -110,7 +109,7 @@ def upload(args):
                 sys.exit(f'"{want}" matches {"nothing" if not hits else "more than one: " + ", ".join(hits)}. '
                          f'Videos here: {", ".join(found)}')
             titles.append(hits[0])
-    shapes = SHAPES if args.shape == 'both' else (args.shape,)
+    shapes = SHAPES
     record_path, done = record(folder)
     todo = [(t, s, found[t][s]) for t in titles for s in shapes if s in found[t] and found[t][s].name not in done]
     skipped = [found[t][s].name for t in titles for s in shapes if s in found[t] and found[t][s].name in done]
@@ -120,7 +119,7 @@ def upload(args):
     if not todo: return print('Nothing to upload.')
     t = texts()
     for title, shape, path in todo:
-        body = {'snippet': {'title': t['title'].format(title=title)[:100],
+        body = {'snippet': {'title': t['title'].format(title=title.lower())[:100],
                             'description': t['description'].format(title=title)[:5000],
                             'tags': t['tags'], 'categoryId': t['category']},
                 'status': {'privacyStatus': args.privacy, 'selfDeclaredMadeForKids': False}}
@@ -161,7 +160,7 @@ def main():
     l = sub.add_parser('list', help='videos in a folder and their upload state'); l.add_argument('folder'); l.set_defaults(run=list_videos)
     u = sub.add_parser('upload', help='upload songs from a folder')
     u.add_argument('folder'); u.add_argument('songs', nargs='*')
-    u.add_argument('--all', action='store_true'); u.add_argument('--shape', choices=('16x9', '9x16', 'both'), default='both')
+    u.add_argument('--all', action='store_true');
     u.add_argument('--privacy', choices=('private', 'unlisted', 'public'), default='private')
     u.add_argument('--dry-run', action='store_true'); u.set_defaults(run=upload)
     args = p.parse_args(); args.run(args)

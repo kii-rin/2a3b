@@ -41,7 +41,7 @@ button:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-
   padding:max(4vh,env(safe-area-inset-top)) max(5vw,env(safe-area-inset-right)) max(4vh,env(safe-area-inset-bottom)) max(5vw,env(safe-area-inset-left));
   background:var(--bg);cursor:pointer}
 .stage.is-full .graph{height:min(80vh,52vw)}                             /* wide, like the 16:9 video */
-@media (orientation:portrait){ .stage.is-full .graph{height:min(72vh,112vw)} }   /* tall, like the 9:16 video */
+@media (orientation:portrait){ .stage.is-full .graph{height:min(72vh,112vw)} }   /* tall screens */
 .stage.is-full .full{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right))}
 body:has(.is-full){overflow:hidden}
 
@@ -2403,7 +2403,7 @@ function draw(){
 }
 
 // ============================================================================================
-// Export: a song as two 4K videos, 16:9 and 9:16. Nothing is recorded live:
+// Export: a song as one 4K 16:9 video. Nothing is recorded live:
 // every frame is drawn and every sample computed, so nothing is dropped or rounded. The sound uses
 // the studio piano (lossless, retuned the same way) from piano-hq/, or the built-in one when offline.
 // ============================================================================================
@@ -2411,10 +2411,8 @@ const EXPORT={
   fps:60, videoBitrate:40e6, audioBitrate:320e3, sampleRate:48000,
   tail:2,                                    // seconds after the last note, for the fade-out
   // a frame is w × h page pixels, scaled k times up to 4K; the graph is gw × gh at (x, y), caption below it.
-  // 16:9 is centered. 9:16 is the same graph 20% bigger (k 4.8 instead of 4), placed clear of YouTube Shorts'
-  // top icons, buttons and title: drawn from y 220 to 1332 and x 86 to 848 of a 1080 × 1920 video.
-  shapes:{'16x9':{w:960,h:540,k:4,x:80,y:69,gw:800,gh:370,view:GRAPH.window},
-          '9x16':{w:450,h:800,k:4.8,x:25,y:80,gw:350,gh:448,view:GRAPH.windowNarrow}},
+  // Only 16:9: songs are mostly copyrighted, and YouTube blocks any claimed Short of 1–3 minutes.
+  shapes:{'16x9':{w:960,h:540,k:4,x:80,y:69,gw:800,gh:370,view:GRAPH.window}},
 };
 const VIDEO_CODECS=[{codec:'avc1.640034',mux:'avc'},{codec:'hvc1.1.6.L156.B0',mux:'hevc'},{codec:'vp09.00.51.08',mux:'vp9'},{codec:'av01.0.16M.08',mux:'av1'}];
 const AUDIO_CODECS=[{codec:'mp4a.40.2',mux:'aac'},{codec:'opus',mux:'opus'}];
@@ -2454,7 +2452,8 @@ function paintFrame(frame,layer,shape,s,t){
   // caption, with f and t in italics
   const size=css('--math-size'), parts=[['f','italic '],['(',''],['t','italic '],[') = '+s.name,'']];
   const width=parts.reduce((sum,[str,style])=>(ctx.font=`${style}${size} ${css('--math')}`,sum+ctx.measureText(str).width),0);
-  let x=x0+gw/2-width/2; const yc=y0+gh+6+13;
+  const center=gw/2;
+  let x=x0+center-width/2; const yc=y0+gh+6+13;
   ctx.fillStyle=GRAPH.text; ctx.textAlign='left';
   for(const [str,style] of parts){ ctx.font=`${style}${size} ${css('--math')}`; ctx.fillText(str,x,yc); x+=ctx.measureText(str).width; }
 }
@@ -2564,7 +2563,7 @@ async function startExport(key,folder){
   try{
     await document.fonts?.ready;
     if(key==='folder'){ await watchFolder(folder); exportProgress('Stopped watching the folder.'); }
-    else{                                     // this song, both shapes
+    else{                                     // this song
       const s=song(); let studio=true;
       for(const shape of Object.keys(EXPORT.shapes)){
         const video=await exportVideo(shape,s,`${s.name} · `); if(!video) break;

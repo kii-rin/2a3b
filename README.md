@@ -37,7 +37,7 @@ wide otherwise. Tap to play.
 
 ## Export
 
-**This song** saves it as two 4K videos, 16:9 and 9:16. Every frame is drawn and every sample is
+**This song** saves it as a 4K 16:9 video. Every frame is drawn and every sample is
 computed, so nothing is dropped. The sound uses the full studio piano. Works in Chrome, Edge or Safari
 on a computer.
 

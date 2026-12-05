@@ -1,7 +1,7 @@
 // 2a3b: every new export in a Google Drive folder goes to YouTube, private.
 // Runs inside your Google account (script.google.com) every 15 minutes: no computer needed.
-// "Stones - 9x16.mp4" → "f(t) = Stones"; a 9:16 video under 3 minutes becomes a Short by itself.
-// A video can also arrive in pieces: "Stones - 9x16.mp4.part00", "part01" … then "Stones - 9x16.mp4.parts"
+// "Stones - 16x9.mp4" → "f(t) = stones". Only 16:9: 9:16 files are left alone (no Shorts).
+// A video can also arrive in pieces: "Stones - 16x9.mp4.part00", "part01" … then "Stones - 16x9.mp4.parts"
 // (a list: {"parts": 9, "size": 57217613}). It's uploaded once every piece is there.
 // Setup: docs/youtube-upload.md, "From Google Drive".
 
@@ -30,12 +30,12 @@ function uploadNew() {
     if (done[file.getId()]) continue;
     if (Date.now() - began > 4 * 60 * 1000) return;   // a run may last 6 minutes: leave the rest for the next one
     let match, id;
-    if ((match = name.match(/^(.+) - (16x9|9x16)\.mp4$/))) {
+    if ((match = name.match(/^(.+) - (16x9)\.mp4$/))) {
       // a whole video: read it from Drive 8 MB at a time
       const size = file.getSize(), piece = 8 * 1024 * 1024, pieces = [];
       for (let from = 0; from < size; from += piece) pieces.push(() => readRange(file, from, Math.min(from + piece, size) - 1));
       id = send(match[1], size, pieces, name);
-    } else if ((match = name.match(/^((.+) - (16x9|9x16)\.mp4)\.parts$/))) {
+    } else if ((match = name.match(/^((.+) - (16x9)\.mp4)\.parts$/))) {
       // a video sent in pieces ("….mp4.part00", "part01" …) with this list file, which arrives last
       const list = JSON.parse(file.getBlob().getDataAsString());
       const parts = [...Array(list.parts)].map((_, i) => named.get(`${match[1]}.part${String(i).padStart(2, '0')}`));
@@ -57,6 +57,7 @@ function readRange(file, from, to) {
 // multiple of 256 KB). `pieces` are functions that each return the next piece's bytes.
 function send(title, size, pieces, name) {
   const auth = { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() };
+  title = title.toLowerCase();
   const video = {
     snippet: { title: TITLE.replace('{title}', title), description: DESCRIPTION.replaceAll('{title}', title),
                tags: TAGS, categoryId: '10' },

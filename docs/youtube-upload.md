@@ -1,6 +1,6 @@
 # Uploading to YouTube from the command line
 
-`tools/youtube.py` uploads exported videos (`Title - 16x9.mp4`, `Title - 9x16.mp4`) with a title,
+`tools/youtube.py` uploads exported videos (`Title - 16x9.mp4`) with a title,
 description and tags, and remembers what it uploaded so nothing goes up twice. It runs on your own
 computer, signed in to your channel.
 
@@ -35,14 +35,14 @@ keeps your sign-in working.
 
 ```
 python3 tools/youtube.py list ~/Videos/2a3b                  what's in the folder, and what's already uploaded
-python3 tools/youtube.py upload ~/Videos/2a3b stones          both videos of Stones
-python3 tools/youtube.py upload ~/Videos/2a3b elise --shape 9x16
+python3 tools/youtube.py upload ~/Videos/2a3b stones          the video of Stones
 python3 tools/youtube.py upload ~/Videos/2a3b --all           everything not uploaded yet
 python3 tools/youtube.py upload ~/Videos/2a3b --all --dry-run  show what would happen, upload nothing
 ```
 
 - A song name can be part of the title, ignoring case ("elise" finds "Für Elise").
-- A 9:16 video under 3 minutes becomes a YouTube Short automatically.
+- Only 16:9. There are no Shorts: most songs are copyrighted, and YouTube blocks any claimed Short of
+  1–3 minutes, while a longer video with a claim usually stays up (the owner gets any ad money).
 - Uploads are recorded in `.youtube.json` inside the folder.
 
 ## Title, description and tags

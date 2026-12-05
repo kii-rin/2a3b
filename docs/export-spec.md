@@ -8,12 +8,11 @@ the export match this spec exactly. Every number here is taken from that code.
 
 ## 1. What one export makes
 
-For one song, two files:
+For one song, one file:
 
 | File | Size | Frame rate | Length |
 |---|---|---|---|
 | `Title - 16x9.mp4` | 3840 × 2160 | 60 fps | song length + 2 s |
-| `Title - 9x16.mp4` | 2160 × 3840 | 60 fps | song length + 2 s |
 
 Frame `i` shows time `t = i / 60` seconds; frame 0 is t = 0. Number of frames = ceil((song length + 2) × 60).
 The extra 2 s let the last notes fade out.
@@ -25,19 +24,17 @@ The extra 2 s let the last notes fade out.
 Each frame is designed in **page units** and scaled **× k** to 4K. All numbers below are page units unless
 marked "4K px".
 
-| | 16:9 | 9:16 |
-|---|---|---|
-| Frame (w × h) | 960 × 540 | 450 × 800 |
-| Scale k | 4 | 4.8 |
-| Graph box (gw × gh) | 800 × 370 | 350 × 448 |
-| Graph box position (x0, y0) | 80, 69 | 25, 80 |
-| Seconds in view (`view`) | 14 | 9 |
+| | 16:9 |
+|---|---|
+| Frame (w × h) | 960 × 540 |
+| Scale k | 4 |
+| Graph box (gw × gh) | 800 × 370 |
+| Graph box position (x0, y0) | 80, 69 |
+| Seconds in view (`view`) | 14 |
 
 - **16:9** is centered: x0 = (w − gw) / 2, y0 = (h − gh − 32) / 2, so the graph plus the 32-unit caption
   block sits in the middle of the frame.
-- **9:16** is the same design 20% bigger (k 4.8 instead of 4), placed clear of YouTube Shorts' top icons,
-  right-side buttons and bottom title: everything is drawn between y 220 and 1332 and x 86 and 848 of a
-  1080 × 1920 video.
+- **No 9:16:** songs are mostly copyrighted, and YouTube blocks any claimed Short of 1–3 minutes.
 - **Background:** the whole frame is `#070707`.
 - **Caption:** `f(t) = Title`. Font **STIX Two Text 400**, 17 units. **f** and **t** are italic, the rest
   upright. Color `rgba(255,255,255,.5)`. Centered on the graph box (x0 + gw / 2); its vertical middle sits
@@ -47,18 +44,18 @@ marked "4K px".
 
 ### Resulting positions (4K px)
 
-| | 16:9 | 9:16 |
-|---|---|---|
-| Graph box | x 320–3520, y 276–1756 | x 120–1800, y 384–2534 |
-| Hz axis (vertical line) | x 576 | x 370 |
-| Time axis (horizontal line) | y 1596 | y 2342 |
-| Time drawn from → to | x 592 → 3288 | x 389 → 1522 |
-| "Now" dot (70% across, while scrolling) | x 2479 | x 1182 |
-| 32 / 256 / 2048 Hz | y 1485 / 1022 / 559 | y 2190 / 1474 / 758 |
-| One octave | 154 px | 239 px |
-| Caption middle | y 1832 | y 2626 |
-| Axis numbers / caption text | 60 px / 68 px | 72 px / 82 px |
-| Line width / dot radius | 9.6 px / 18 px | 11.5 px / 21.6 px |
+| | 16:9 |
+|---|---|
+| Graph box | x 320–3520, y 276–1756 |
+| Hz axis (vertical line) | x 576 |
+| Time axis (horizontal line) | y 1596 |
+| Time drawn from → to | x 592 → 3288 |
+| "Now" dot (70% across, while scrolling) | x 2479 |
+| 32 / 256 / 2048 Hz | y 1485 / 1022 / 559 |
+| One octave | 154 px |
+| Caption middle | y 1832 |
+| Axis numbers / caption text | 60 px / 68 px |
+| Line width / dot radius | 9.6 px / 18 px |
 
 ---
 
